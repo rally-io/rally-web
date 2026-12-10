@@ -14,6 +14,8 @@ const PlayerNetworkPage = lazy(() => import('./features/playerGlobe'))
 // Lazy on purpose: the partner deck's detail drawer is the globe's player card and its stats
 // tabs — only this route should pay for them.
 const PartnerDeckPage = lazy(() => import('./pages/PartnerDeckPage'))
+// Lazy: three.js, GSAP and a scoped stylesheet that no other page needs.
+const TripsPage = lazy(() => import('./features/trips'))
 
 // Pages
 import HomePage from './pages/HomePage'
@@ -88,6 +90,17 @@ export default function App() {
           element={
             <Suspense fallback={<div className="min-h-screen bg-rally-bg" />}>
               <LiveTournamentPage />
+            </Suspense>
+          }
+        />
+
+        {/* Padel trips abroad (mock data until rally-api serves trips). Bare on purpose: a full-screen
+            scroll-driven page with its own nav and footer. */}
+        <Route
+          path="/trips"
+          element={
+            <Suspense fallback={<div className="min-h-screen bg-[#0b0b0d]" />}>
+              <TripsPage />
             </Suspense>
           }
         />

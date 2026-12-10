@@ -19,6 +19,7 @@ import {
   LayoutDashboard,
   Mail,
   Dumbbell,
+  Plane,
   type LucideIcon,
 } from 'lucide-react'
 import { useMemo, useState } from 'react'
@@ -89,6 +90,7 @@ export function Navbar() {
     { to: '/tournaments', label: t('nav.tournaments'), icon: Trophy },
     { to: '/ranking', label: t('nav.ranking'), icon: Medal },
     { to: '/network', label: t('nav.ball'), icon: BallIcon, state: { source: 'nav' } },
+    { to: '/trips', label: t('nav.trips'), icon: Plane },
     // { to: '/clubs', label: t('nav.clubs'), icon: MapPin },
     { to: '/crm', label: t('nav.crm'), icon: LayoutDashboard },
     { to: '/coaches', label: t('nav.coaches'), icon: Dumbbell },
