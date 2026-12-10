@@ -75,9 +75,9 @@ describe('nav order and names', () => {
   })
 
   it.each([
-    ['he', ['אפליקציה', 'טורנירים', 'דירוג', 'הכדור של Rally', 'מערכת למועדונים', 'הצטרפו כמאמנים', 'צור קשר']],
-    ['en', ['App', 'Tournaments', 'Ranking', 'The Rally ball', 'Club System', 'Join as a Coach', 'Contact']],
-  ])('lists the seven links player-first in %s', async (lng, labels) => {
+    ['he', ['אפליקציה', 'טורנירים', 'דירוג', 'הכדור של Rally', 'טיולים', 'מערכת למועדונים', 'הצטרפו כמאמנים', 'צור קשר']],
+    ['en', ['App', 'Tournaments', 'Ranking', 'The Rally ball', 'Trips', 'Club System', 'Join as a Coach', 'Contact']],
+  ])('lists the eight links player-first in %s', async (lng, labels) => {
     await i18n.changeLanguage(lng)
     renderNavbar()
     const nav = screen.getAllByRole('navigation')[0]
