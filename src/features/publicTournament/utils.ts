@@ -127,6 +127,8 @@ export function getRoundName(name: string, t: TFunction): string {
     const numbered = /^round\s+(\d+)$/i.exec(name.trim());
     if (numbered) return t('public_bracket.rounds.round_n', { num: numbered[1], defaultValue: name });
     const lower = name.toLowerCase();
+    // A Queen of the Court evening's playoff games (rally-api names each one's round "Playoff").
+    if (lower.trim() === 'playoff') return t('public_bracket.rounds.playoff', { defaultValue: name });
     // Plate branch first: "Plate Semifinal"/"Plate Quarterfinal" contain the
     // substring "final", so they must be tested before the main-bracket
     // "final" check below, or they'd render as plain "Final". Anything that

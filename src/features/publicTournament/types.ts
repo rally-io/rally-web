@@ -153,6 +153,17 @@ export const PublicAmericanoStandingSchema = z.object({
      * out (paused, disqualified, no game yet, below the last full group). Null from an older API.
      */
     projected_final_court: z.number().nullable().catch(null),
+    /**
+     * Queen of the Court (rally-api contract 2026-12-10) — every field below defaults to what an
+     * older API means by sending nothing. The row's registration, which `tie_groups` lists.
+     */
+    registration_id: z.string().nullish().catch(null),
+    /** Level with a neighbour on the ranking value and not yet ordered by the organiser. */
+    is_tied: z.boolean().catch(false),
+    /** Points scored in the playoff, for the finalists once a playoff exists; null otherwise. */
+    playoff_points: z.number().nullish().catch(null),
+    /** One of the playoff seats (projected before the draw). */
+    is_finalist: z.boolean().catch(false),
 });
 export type PublicAmericanoStanding = z.infer<typeof PublicAmericanoStandingSchema>;
 
@@ -186,6 +197,31 @@ export const PublicAmericanoSchema = z.object({
     final_round_enabled: z.boolean().catch(false),
     /** rally-api 2026-10-08: the final round's sections, which title its courts; [] from an older API. */
     final_sections: z.array(PublicAmericanoFinalSectionSchema).catch([]),
+    /**
+     * Queen of the Court (rally-api contract 2026-12-10). Every field below is optional on the wire
+     * and defaults to "not a Queen of the Court evening", so an older API changes nothing.
+     *
+     * `'americano'` or `'queen_of_court'`; the page branches on the latter (`isQueenOfCourt`).
+     */
+    variant: z.string().nullish().catch(null),
+    /** The evening's court count; for Queen of the Court, court `courts` is the TOP court. */
+    courts: z.number().nullish().catch(null),
+    /** How many ladder rounds the evening plays (cfg.rounds); null for every other variant. */
+    ladder_rounds: z.number().nullish().catch(null),
+    /**
+     * Round number → player id (the same ids as the games' players) → how that player moved from
+     * their court in the previous ladder round. Absent for round 1 and for the playoff. An unknown
+     * value draws no arrow rather than a wrong one.
+     */
+    movement: z.record(z.string(), z.record(z.string(), z.string())).catch({}),
+    /** The drawn playoff rounds' numbers (three games, one per round, named "Playoff"). */
+    playoff_rounds: z.array(z.number()).catch([]),
+    /** The 4th and 5th places are level and the organiser has not ordered them: no playoff draw yet. */
+    playoff_cut_tied: z.boolean().catch(false),
+    /** Registration ids level on the ranking value and not fully ordered, one list per group, in table order. */
+    tie_groups: z.array(z.array(z.string())).catch([]),
+    /** The evening is complete (rally-api sets it with the tournament's status). */
+    is_finished: z.boolean().catch(false),
 });
 export type PublicAmericano = z.infer<typeof PublicAmericanoSchema>;
 

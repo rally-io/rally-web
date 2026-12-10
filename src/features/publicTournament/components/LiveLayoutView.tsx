@@ -6,6 +6,7 @@ import { GroupsView, GROUP_ACCENTS } from './GroupsView';
 import { LanesView } from './LanesView';
 import { StandingsTable } from './StandingsTable';
 import { AmericanoLayout } from './AmericanoLayout';
+import { QueenLayout } from './QueenLayout';
 import { EmptyBracket } from './PageStates';
 import { tvGroupPages } from '../tvPages';
 import type { LayoutKind, ViewMode } from '../liveLayouts';
@@ -81,6 +82,7 @@ const renderers: Record<LayoutKind, (view: ViewMode, ctx: LayoutContext, page: n
     groups: (view, ctx, page) => <GroupsLayout view={view} ctx={ctx} page={page} />,
     league: (_view, ctx) => <LeagueLayout ctx={ctx} />,
     americano: (view, ctx) => <AmericanoLayout view={view} {...ctx} />,
+    queen: (view, ctx) => <QueenLayout view={view} bracket={ctx.bracket} isBigScreen={ctx.isBigScreen} />,
 };
 
 export function LiveLayoutView({ kind, view, page = 0, ...ctx }: LiveLayoutViewProps): React.ReactElement {

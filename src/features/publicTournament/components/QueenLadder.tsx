@@ -1,0 +1,298 @@
+import React from 'react';
+import { useTranslation } from 'react-i18next';
+import { cn } from '@/lib/utils';
+import { FitText } from './FitText';
+import { RatingChip } from './RatingChip';
+import { RankNumeral } from './RankNumeral';
+import { TvCard, TvCardColumns } from './TvCard';
+import { sharedPlaces } from '../queen';
+import { playerFullName } from '../utils';
+import type { PublicAmericano, PublicAmericanoStanding } from '../types';
+
+type QueenLadderProps = {
+    board: PublicAmericano;
+    isBigScreen: boolean;
+};
+
+type Row = {
+    s: PublicAmericanoStanding;
+    index: number;
+    /** "=5": the place a tied row shares with the rest of its tie; null when not tied. */
+    shared: number | null;
+};
+
+/**
+ * A Queen of the Court evening's table: wins first, then losses, points for and against, in the
+ * order the API sends (contract A1/A2 — places 1–4 by playoff points once there is one, the rest
+ * by ladder wins, ties left to the organiser). The playoff seats are highlighted and closed off by
+ * the cut line; a row level with a neighbour that the organiser has not ordered reads "=5" on each
+ * row of the tie. Playoff points get their own column once a playoff exists.
+ */
+export function QueenLadder({ board, isBigScreen }: QueenLadderProps): React.ReactElement {
+    const { t } = useTranslation();
+    const standings = board.standings;
+    // Until a game is played every row is level and the order is registration order: nothing is
+    // highlighted, tied or cut yet (the group card's rule).
+    const ranked = standings.some(s => s.games > 0);
+    const shared = ranked ? sharedPlaces(board) : new Map<number, number>();
+    const rows: Row[] = standings.map((s, index) => ({ s, index, shared: shared.get(index) ?? null }));
+    const showPlayoff = standings.some(s => s.playoff_points != null);
+    const lastFinalist = ranked ? standings.map(s => s.is_finalist).lastIndexOf(true) : -1;
+    const finalists = standings.filter(s => s.is_finalist).length;
+    const cutNote = ranked && board.playoff_cut_tied && !showPlayoff ? (
+        <p data-testid="queen-cut-tied" className={cn('text-center font-bold text-(--pb-text-muted)', isBigScreen ? 'text-[14px]' : 'text-xs')}>
+            {t('public_bracket.queen.cut_tied', 'Tied for a playoff seat — the organizer will set the order')}
+        </p>
+    ) : null;
+
+    if (!isBigScreen) {
+        return (
+            <div className="flex flex-col gap-2 px-4 pb-8">
+                {cutNote}
+                <div data-testid="queen-ladder" className="overflow-hidden rounded-xl border border-(--pb-border) bg-(--pb-card)">
+                    <div className="flex items-center gap-2 border-b border-(--pb-border) bg-(--pb-card-header) px-3 py-2 text-[9px] font-black uppercase text-(--pb-text-faint)">
+                        <span className="min-w-0 flex-1 text-[10px] tracking-widest">{t('public_bracket.standings', 'Standings')}</span>
+                        <PhoneColumns showPlayoff={showPlayoff} />
+                    </div>
+                    {rows.map(row => (
+                        <React.Fragment key={`${row.s.position}-${row.s.player?.id ?? row.index}`}>
+                            <PhoneRow row={row} ranked={ranked} showPlayoff={showPlayoff} first={row.index === 0} />
+                            {row.index === lastFinalist && row.index < rows.length - 1 && <CutLine count={finalists} isBigScreen={false} />}
+                        </React.Fragment>
+                    ))}
+                </div>
+            </div>
+        );
+    }
+
+    const columns = splitColumns(rows);
+    const perColumn = Math.max(...columns.map(c => c.rows.length));
+    // Row height by the longest column: past nine rows dense, past twelve tight (measured at
+    // 1600×900 in /preview.html, `variant=queen&courts=N`). Three or more columns narrow the
+    // number columns so the names keep some width.
+    const height: RowHeight = perColumn > 12 ? 'tight' : perColumn > 9 ? 'dense' : 'normal';
+    const narrow = columns.length >= 3;
+    const w = narrow ? NARROW : WIDE;
+    return (
+        <div className="flex h-full min-h-0 flex-col justify-center gap-3 px-8 pb-5">
+            {cutNote && <div className="shrink-0">{cutNote}</div>}
+            <div className={cn('grid min-h-0', narrow ? 'gap-3' : 'gap-5', GRID_COLS[columns.length] ?? 'grid-cols-4')}>
+                {columns.map(col => {
+                    // Only the column holding the finalists has playoff points; the others give
+                    // that width to the names.
+                    const colPlayoff = showPlayoff && col.rows.some(r => r.s.playoff_points != null);
+                    return (
+                    <TvCard
+                        key={col.from}
+                        header={(
+                            <p className="truncate text-[15px] font-extrabold text-(--pb-text)">
+                                {t('public_bracket.places_range', { from: col.from, to: col.to, defaultValue: 'Places {{from}}–{{to}}' })}
+                            </p>
+                        )}
+                    >
+                        <TvCardColumns>
+                            <span className={cn(w.place, 'shrink-0')} />
+                            <span className="flex-1" />
+                            <span className={cn(w.wl, 'shrink-0 text-center')}>{t('public_bracket.col_wins', 'W')}</span>
+                            <span className={cn(w.wl, 'shrink-0 text-center')}>{t('public_bracket.col_losses', 'L')}</span>
+                            <span className={cn(w.pts, 'shrink-0 text-center')}>{t('public_bracket.queen.col_for', 'PF')}</span>
+                            <span className={cn(w.pts, 'shrink-0 text-center')}>{t('public_bracket.queen.col_against', 'PA')}</span>
+                            {colPlayoff && <span className={cn(w.playoff, 'shrink-0 text-center')}>{t('public_bracket.queen.col_playoff', 'Playoff')}</span>}
+                        </TvCardColumns>
+                        <div data-testid="queen-ladder" className="flex flex-col gap-0.5 px-3 pb-2">
+                            {col.rows.map(row => (
+                                <React.Fragment key={`${row.s.position}-${row.s.player?.id ?? row.index}`}>
+                                    <TvRow row={row} ranked={ranked} showPlayoff={colPlayoff} height={height} w={w} />
+                                    {row.index === lastFinalist && row.index < rows.length - 1 && <CutLine count={finalists} isBigScreen />}
+                                </React.Fragment>
+                            ))}
+                        </div>
+                    </TvCard>
+                    );
+                })}
+            </div>
+        </div>
+    );
+}
+
+/** The row's place: "=5" on a tied row (one left-to-right run, so RTL cannot turn it into "5="). */
+function Place({ row }: { row: Row }): React.ReactElement {
+    const { t } = useTranslation();
+    if (row.s.is_disqualified) return <>—</>;
+    if (row.shared == null) return <>{row.s.position}</>;
+    return (
+        <span dir="ltr" data-testid="tied-place" title={t('public_bracket.queen.tied', 'Tied')}>
+            ={row.shared}
+        </span>
+    );
+}
+
+function rowName(s: PublicAmericanoStanding): string {
+    return s.player ? playerFullName(s.player) : '';
+}
+
+function DqBadge({ small }: { small?: boolean }): React.ReactElement {
+    const { t } = useTranslation();
+    return (
+        <span className={cn(
+            'shrink-0 rounded font-black uppercase tracking-widest text-(--pb-text-faint) ring-1 ring-(--pb-border)',
+            small ? 'px-1 py-0.5 text-[8px]' : 'px-1.5 py-0.5 text-[10px]',
+        )}>
+            {t('public_bracket.disqualified', 'Disqualified')}
+        </span>
+    );
+}
+
+type RowHeight = 'normal' | 'dense' | 'tight';
+type Widths = { place: string; wl: string; pts: string; playoff: string };
+const WIDE: Widths = { place: 'w-12', wl: 'w-9', pts: 'w-12', playoff: 'w-20' };
+const NARROW: Widths = { place: 'w-12', wl: 'w-7', pts: 'w-9', playoff: 'w-12' };
+const GRID_COLS: Record<number, string> = { 1: 'mx-auto w-full max-w-3xl grid-cols-1', 2: 'grid-cols-2', 3: 'grid-cols-3', 4: 'grid-cols-4' };
+
+function TvRow({ row, ranked, showPlayoff, height, w }: { row: Row; ranked: boolean; showPlayoff: boolean; height: RowHeight; w: Widths }): React.ReactElement {
+    const { s } = row;
+    const dense = height !== 'normal';
+    const tight = height === 'tight';
+    const narrow = w === NARROW;
+    const num = tight || narrow ? 'text-[14px]' : 'text-[16px]';
+    const big = tight ? 'text-[16px]' : dense ? 'text-[19px]' : 'text-[22px]';
+    const dq = s.is_disqualified;
+    const finalist = ranked && !dq && s.is_finalist;
+    return (
+        <div
+            data-testid="queen-row"
+            data-finalist={finalist || undefined}
+            data-tied={(ranked && s.is_tied) || undefined}
+            className={cn(
+                'flex shrink-0 items-center gap-1.5 rounded-xl',
+                narrow ? 'px-1.5' : 'px-3',
+                tight ? 'min-h-7' : dense ? 'min-h-10' : 'min-h-[52px]',
+                finalist && 'bg-(--pb-winner-bg)',
+                dq && 'opacity-60',
+            )}
+        >
+            <RankNumeral widthClass={w.place} dense={dense} highlight={finalist}>
+                <Place row={row} />
+            </RankNumeral>
+            {/* Narrow columns wrap the disqualified badge under the name rather than squeeze it. */}
+            <span className={cn('flex min-w-0 flex-1 items-center', narrow ? 'flex-wrap gap-x-2' : 'gap-2')}>
+                <FitText
+                    text={rowName(s)}
+                    maxPx={tight ? 14 : dense ? 17 : 20}
+                    minPx={narrow ? 9 : 11}
+                    wrapAtFloor
+                    className={cn('min-w-0 font-extrabold', dq ? 'text-(--pb-text-muted) line-through' : 'text-(--pb-text)')}
+                />
+                <RatingChip rating={s.player?.skill_level} />
+                {dq && <DqBadge small={narrow} />}
+            </span>
+            <span className={cn(w.wl, 'shrink-0 rounded-lg text-center font-black tabular-nums', tight ? 'py-0' : 'py-0.5', big, finalist ? 'text-(--pb-highlight)' : 'bg-(--pb-card-raised) text-(--pb-text)')}>
+                {s.wins}
+            </span>
+            <span className={cn(w.wl, num, 'shrink-0 text-center font-bold tabular-nums text-(--pb-text-muted)')}>{s.losses}</span>
+            <span className={cn(w.pts, num, 'shrink-0 text-center font-bold tabular-nums text-(--pb-text)')}>{s.points_for}</span>
+            <span className={cn(w.pts, num, 'shrink-0 text-center font-bold tabular-nums text-(--pb-text-muted)')}>{s.points_against}</span>
+            {showPlayoff && (
+                <span data-testid="playoff-points" className={cn(
+                    w.playoff, 'shrink-0 text-center font-black tabular-nums',
+                    big,
+                    s.playoff_points != null ? 'text-(--pb-highlight)' : 'text-(--pb-text-faint)',
+                )}>
+                    {s.playoff_points ?? ''}
+                </span>
+            )}
+        </div>
+    );
+}
+
+function PhoneColumns({ showPlayoff }: { showPlayoff: boolean }): React.ReactElement {
+    const { t } = useTranslation();
+    // One element per column, in this row's own direction, so under RTL the labels reverse with
+    // the cells under them — never one joined "W–L" string.
+    return (
+        <span className="flex shrink-0 gap-2">
+            <span className="w-5 text-center">{t('public_bracket.col_wins', 'W')}</span>
+            <span className="w-5 text-center">{t('public_bracket.col_losses', 'L')}</span>
+            <span className="w-7 text-center">{t('public_bracket.queen.col_for', 'PF')}</span>
+            <span className="w-7 text-center">{t('public_bracket.queen.col_against', 'PA')}</span>
+            {showPlayoff && <span className="w-11 text-center">{t('public_bracket.queen.col_playoff', 'Playoff')}</span>}
+        </span>
+    );
+}
+
+function PhoneRow({ row, ranked, showPlayoff, first }: { row: Row; ranked: boolean; showPlayoff: boolean; first: boolean }): React.ReactElement {
+    const { s } = row;
+    const dq = s.is_disqualified;
+    const finalist = ranked && !dq && s.is_finalist;
+    return (
+        <div
+            data-testid="queen-row"
+            data-finalist={finalist || undefined}
+            data-tied={(ranked && s.is_tied) || undefined}
+            className={cn(
+                'flex items-center gap-2 px-3 py-2 text-xs',
+                !first && 'border-t border-(--pb-border)',
+                finalist && 'bg-(--pb-winner-bg)',
+                dq && 'opacity-60',
+            )}
+        >
+            <span className={cn('w-7 shrink-0 font-black tabular-nums', finalist ? 'text-(--pb-highlight)' : 'text-(--pb-text-faint)')}>
+                <Place row={row} />
+            </span>
+            <span className="flex min-w-0 flex-1 items-center gap-1.5">
+                <FitText
+                    text={rowName(s)}
+                    maxPx={13}
+                    minPx={9}
+                    wrapAtFloor
+                    className={cn('min-w-0 font-bold', dq ? 'text-(--pb-text-muted) line-through' : 'text-(--pb-text)')}
+                />
+                {dq && <DqBadge small />}
+            </span>
+            <span className="flex shrink-0 items-center gap-2 font-extrabold tabular-nums">
+                <span className={cn('w-5 text-center', finalist ? 'text-(--pb-highlight)' : 'text-(--pb-text)')}>{s.wins}</span>
+                <span className="w-5 text-center text-(--pb-text-muted)">{s.losses}</span>
+                <span className="w-7 text-center text-(--pb-text)">{s.points_for}</span>
+                <span className="w-7 text-center text-(--pb-text-muted)">{s.points_against}</span>
+                {showPlayoff && (
+                    <span data-testid="playoff-points" className="w-11 text-center text-(--pb-highlight)">{s.playoff_points ?? ''}</span>
+                )}
+            </span>
+        </div>
+    );
+}
+
+/** The line under the last playoff seat. */
+function CutLine({ count, isBigScreen }: { count: number; isBigScreen: boolean }): React.ReactElement {
+    const { t } = useTranslation();
+    return (
+        <p
+            data-testid="queen-cut-line"
+            className={cn(
+                "flex shrink-0 items-center gap-2 font-black uppercase tracking-wider text-(--pb-highlight) after:h-px after:flex-1 after:border-t after:border-dashed after:border-(--pb-highlight) after:opacity-60 after:content-['']",
+                isBigScreen ? 'px-3 py-0.5 text-[12px]' : 'px-3 py-1 text-[9px]',
+            )}
+        >
+            {t('public_bracket.queen.cut_line', { num: count, defaultValue: 'Top {{num}} play the playoff' })}
+        </p>
+    );
+}
+
+type Column = { from: number; to: number; rows: Row[] };
+
+/** Rows a column holds before the table takes another column (measured at 1600×900, dense rows). */
+const ROWS_PER_COLUMN = 11;
+
+/**
+ * One card up to ten players; past that as many columns as keep each to eleven rows — two for
+ * sixteen players, three for thirty-two — up to four, split evenly. Sixty-four players (sixteen
+ * courts) is four columns of sixteen tight rows.
+ */
+function splitColumns(rows: Row[]): Column[] {
+    if (rows.length <= 10) return [{ from: 1, to: Math.max(rows.length, 1), rows }];
+    const count = Math.min(4, Math.max(2, Math.ceil(rows.length / ROWS_PER_COLUMN)));
+    const per = Math.ceil(rows.length / count);
+    return Array.from({ length: count }, (_, i) => rows.slice(i * per, (i + 1) * per))
+        .filter(chunk => chunk.length > 0)
+        .map((chunk, i) => ({ from: i * per + 1, to: i * per + chunk.length, rows: chunk }));
+}

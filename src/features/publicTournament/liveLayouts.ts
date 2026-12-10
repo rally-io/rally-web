@@ -1,12 +1,13 @@
 import { getFinalRoundNumber, isAmericanoLive } from './americano';
+import { isQueenOfCourt, playoffRounds } from './queen';
 import { tvGroupPages } from './tvPages';
 import { usesLeagueLayout } from './utils';
 import type { PublicBracketData } from './types';
 
-export type ViewMode = 'groups' | 'games' | 'standings' | 'knockout' | 'plate' | 'video' | 'final';
+export type ViewMode = 'groups' | 'games' | 'standings' | 'knockout' | 'plate' | 'video' | 'final' | 'playoff';
 
 /** How the live page draws a tournament. A new tournament type adds a kind here and a renderer in LiveLayoutView. */
-export type LayoutKind = 'knockout' | 'groups' | 'league' | 'americano';
+export type LayoutKind = 'knockout' | 'groups' | 'league' | 'americano' | 'queen';
 
 /** Which stage of a group-then-knockout tournament auto-rotate should follow. */
 export type RotationPhase = 'group' | 'knockout';
@@ -153,6 +154,33 @@ function americanoLayout(bracket: PublicBracketData): LiveLayout {
 }
 
 /**
+ * A Queen of the Court evening (rally-api contract 2026-12-10): the courts of the round on court,
+ * top court first, and the ladder table; once the playoff is drawn it takes every screen, like an
+ * Americano's final. The courts come first — "which court am I on now" is the question of the
+ * evening — where a plain Americano opens on its table.
+ */
+export function getQueenRotationViews(playoffDrawn: boolean): ViewMode[] {
+    return playoffDrawn ? ['playoff', 'standings'] : ['games', 'standings'];
+}
+
+function queenLayout(bracket: PublicBracketData): LiveLayout {
+    const playoffDrawn = playoffRounds(bracket).length > 0;
+    const rotationViews = getQueenRotationViews(playoffDrawn);
+    return {
+        kind: 'queen',
+        showTabs: true,
+        rotationViews,
+        canAutoRotate: rotationViews.length > 1,
+        tabs: () => (playoffDrawn ? ['games', 'standings', 'playoff'] : ['games', 'standings']),
+        defaultView: playoffDrawn ? 'playoff' : 'games',
+        accepts: view => view === 'standings' || view === 'games' || (view === 'playoff' && playoffDrawn),
+        stage: 'queen',
+        takeover: playoffDrawn ? 'playoff' : null,
+        pageCount: () => 1,
+    };
+}
+
+/**
  * The live layout for a bracket.
  *
  * An Americano gets its own tabs once its schedule is out (owner 2026-10-03). Before that — or a
@@ -162,6 +190,7 @@ function americanoLayout(bracket: PublicBracketData): LiveLayout {
  */
 export function getLiveLayout(bracket: PublicBracketData | null): LiveLayout {
     if (!bracket) return singleViewLayout('knockout', 'knockout');
+    if (isQueenOfCourt(bracket)) return queenLayout(bracket);
     if (isAmericanoLive(bracket)) return americanoLayout(bracket);
     if (bracket.structure === 'group_then_knockout') return groupsLayout(bracket);
     // 'standings' rather than 'groups' for a league, so the tab highlight matches the label.

@@ -31,6 +31,7 @@ const TAB_LABELS: Record<ViewMode, { labelKey: string; fallback: string }> = {
     plate: { labelKey: 'public_bracket.view_plate', fallback: 'Plate' },
     video: { labelKey: 'public_bracket.view_video', fallback: 'Video' },
     final: { labelKey: 'public_bracket.view_final', fallback: 'Final' },
+    playoff: { labelKey: 'public_bracket.view_playoff', fallback: 'Playoff' },
 };
 
 export function ViewTabs({
