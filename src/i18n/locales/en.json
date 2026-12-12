@@ -1436,7 +1436,8 @@
       "round_n": "Round {{num}}",
       "plate_final": "Plate Final",
       "plate_semi_final": "Plate Semi Final",
-      "plate_quarter_final": "Plate Quarter Final"
+      "plate_quarter_final": "Plate Quarter Final",
+      "playoff": "Playoff"
     },
     "standings_headers": {
       "rank": "Rank",
@@ -1501,7 +1502,23 @@
     "round_window": "Rounds {{from}}–{{to}} of {{total}}",
     "lane_no_matches_in_window": "No matches in this round window",
     "court_next": "Next",
-    "no_courts": "No court assignments"
+    "no_courts": "No court assignments",
+    "view_playoff": "Playoff",
+    "queen": {
+      "format_name": "Queen of the Court",
+      "round_of": "Round {{num}} of {{total}}",
+      "court_n": "Court {{num}}",
+      "top_court": "Top court",
+      "moved_up": "Moved up a court",
+      "moved_down": "Moved down a court",
+      "stayed": "Same court",
+      "col_playoff": "Playoff",
+      "cut_line": "Top {{num}} play the playoff",
+      "playoff_next": "The ladder is over — the playoff is drawn next",
+      "playoff": "Playoff",
+      "playoff_game": "Game {{num}} of {{total}}",
+      "playoff_table": "Playoff standings"
+    }
   },
   "screenMessages": {
     "accept": "Accept",

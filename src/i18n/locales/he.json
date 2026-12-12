@@ -1451,7 +1451,8 @@
       "round_n": "סיבוב {{num}}",
       "plate_final": "גמר פלייט",
       "plate_semi_final": "חצי גמר פלייט",
-      "plate_quarter_final": "רבע גמר פלייט"
+      "plate_quarter_final": "רבע גמר פלייט",
+      "playoff": "פלייאוף"
     },
     "standings_headers": {
       "rank": "מיקום",
@@ -1516,7 +1517,23 @@
     "round_window": "סיבובים {{from}}–{{to}} מתוך {{total}}",
     "lane_no_matches_in_window": "אין משחקים בסיבובים המוצגים",
     "court_next": "הבא בתור",
-    "no_courts": "אין שיוך מגרשים"
+    "no_courts": "אין שיוך מגרשים",
+    "view_playoff": "פלייאוף",
+    "queen": {
+      "format_name": "מלכת המגרש",
+      "round_of": "סיבוב {{num}} מתוך {{total}}",
+      "court_n": "מגרש {{num}}",
+      "top_court": "המגרש העליון",
+      "moved_up": "עלייה למגרש גבוה יותר",
+      "moved_down": "ירידה למגרש נמוך יותר",
+      "stayed": "באותו מגרש",
+      "col_playoff": "פלייאוף",
+      "cut_line": "{{num}} הראשונים לפלייאוף",
+      "playoff_next": "הסולם הסתיים — הגרלת הפלייאוף בקרוב",
+      "playoff": "פלייאוף",
+      "playoff_game": "משחק {{num}} מתוך {{total}}",
+      "playoff_table": "טבלת הפלייאוף"
+    }
   },
   "screenMessages": {
     "accept": "אישור",

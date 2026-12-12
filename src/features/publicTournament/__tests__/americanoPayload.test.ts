@@ -21,7 +21,14 @@ describe('the americano block of the public bracket', () => {
 
     it('keeps only what the page draws', () => {
         const board = americanoBracket().americano!;
-        expect(Object.keys(board).sort()).toEqual(['final_round_enabled', 'final_round_number', 'final_sections', 'resting', 'rounds', 'standings']);
+        // The plain Americano's fields, then the ones Queen of the Court added (rally-api contract
+        // 2026-12-10), which an Americano board parses to their "not this variant" defaults.
+        expect(Object.keys(board).sort()).toEqual([
+            'courts', 'final_round_enabled', 'final_round_number', 'final_sections', 'is_finished',
+            'movement', 'playoff_rounds', 'resting', 'rounds', 'standings', 'variant',
+        ]);
+        expect(board).toMatchObject({ variant: 'americano', movement: {}, playoff_rounds: [] });
+        expect(board.ladder_rounds ?? null).toBeNull();                         // not sent, not parsed
     });
 
     it('reads final_round_enabled as false from an API that does not send it', () => {

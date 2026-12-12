@@ -141,6 +141,7 @@ export const PublicAmericanoStandingSchema = z.object({
     games: z.number().catch(0),
     points_for: z.number().catch(0),
     points_against: z.number().catch(0),
+    /** points_for − points_against. On Queen of the Court: the LADDER games only, never the playoff. */
     points_diff: z.number().catch(0),
     wins: z.number().catch(0),
     ties: z.number().catch(0),
@@ -153,6 +154,25 @@ export const PublicAmericanoStandingSchema = z.object({
      * out (paused, disqualified, no game yet, below the last full group). Null from an older API.
      */
     projected_final_court: z.number().nullable().catch(null),
+    /**
+     * Queen of the Court (rally-api contract 2026-12-10) — every field below defaults to what an
+     * older API means by sending nothing. The row's registration.
+     */
+    registration_id: z.string().nullish().catch(null),
+    /**
+     * Points scored in the playoff, for the finalists once a playoff exists; null otherwise. Kept
+     * for an API from before the 2026-12-12 ranking rules; the page ranks and shows the two below.
+     */
+    playoff_points: z.number().nullish().catch(null),
+    /**
+     * rally-api 2026-12-12 (owner-confirmed ranking): the finalist's wins and point difference over
+     * the three playoff games only (the playoff starts from zero) — places 1–4 are ordered by these,
+     * wins first. Null for everyone else, before the playoff is drawn, and from an older API.
+     */
+    playoff_wins: z.number().nullish().catch(null),
+    playoff_diff: z.number().nullish().catch(null),
+    /** One of the playoff seats (projected before the draw). */
+    is_finalist: z.boolean().catch(false),
 });
 export type PublicAmericanoStanding = z.infer<typeof PublicAmericanoStandingSchema>;
 
@@ -186,6 +206,27 @@ export const PublicAmericanoSchema = z.object({
     final_round_enabled: z.boolean().catch(false),
     /** rally-api 2026-10-08: the final round's sections, which title its courts; [] from an older API. */
     final_sections: z.array(PublicAmericanoFinalSectionSchema).catch([]),
+    /**
+     * Queen of the Court (rally-api contract 2026-12-10). Every field below is optional on the wire
+     * and defaults to "not a Queen of the Court evening", so an older API changes nothing.
+     *
+     * `'americano'` or `'queen_of_court'`; the page branches on the latter (`isQueenOfCourt`).
+     */
+    variant: z.string().nullish().catch(null),
+    /** The evening's court count; for Queen of the Court, court `courts` is the TOP court. */
+    courts: z.number().nullish().catch(null),
+    /** How many ladder rounds the evening plays (cfg.rounds); null for every other variant. */
+    ladder_rounds: z.number().nullish().catch(null),
+    /**
+     * Round number → player id (the same ids as the games' players) → how that player moved from
+     * their court in the previous ladder round. Absent for round 1 and for the playoff. An unknown
+     * value draws no arrow rather than a wrong one.
+     */
+    movement: z.record(z.string(), z.record(z.string(), z.string())).catch({}),
+    /** The drawn playoff rounds' numbers (three games, one per round, named "Playoff"). */
+    playoff_rounds: z.array(z.number()).catch([]),
+    /** The evening is complete (rally-api sets it with the tournament's status). */
+    is_finished: z.boolean().catch(false),
 });
 export type PublicAmericano = z.infer<typeof PublicAmericanoSchema>;
 

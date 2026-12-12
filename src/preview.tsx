@@ -41,6 +41,17 @@
  * `cancel=1` needs `dq=1` to do anything: it voids the disqualified pair's unplayed fixtures, the
  * only way to get a `cancelled` card onto the board here — no real tournament in the database has
  * one, and a voided row is what a layout change to the score column has to be measured against.
+ *
+ * `variant=queen` swaps the group stage for a Queen of the Court evening (מלכת המגרש), simulated
+ * by the contract's own rules (__tests__/fixtures/queenBoard.ts) and drawn by the real page's
+ * renderer (LiveLayoutView kind "queen"):
+ *
+ *     /preview.html?variant=queen&state=mid|ladder|playoff|done&view=games|standings|playoff
+ *                  &courts=N&dq=1&phone=1&lang=he|en&theme=…
+ *
+ * `state`: mid = round 5 of 8 on court; ladder = the ladder over, the playoff not drawn yet (4th and
+ * 5th level on wins and point difference, decided by the API's automatic tiebreak); playoff = game 2 of 3 live; done = the playoff in and the winner up. `view` defaults to the
+ * screen the live page lands on. `dq=1` disqualifies a player (the tallest table row).
  */
 /* eslint-disable react-refresh/only-export-components -- an entry point like main.tsx, not a
    module anything imports; fast refresh has nothing to preserve here. */
@@ -62,6 +73,10 @@ import { ViewTabs } from './features/publicTournament/components/ViewTabs';
 import { QrPanel } from './features/publicTournament/components/QrPanel';
 import { SponsorStrip } from './features/publicTournament/components/SponsorStrip';
 import { CourtRail } from './features/publicTournament/components/CourtRail';
+import { LiveLayoutView } from './features/publicTournament/components/LiveLayoutView';
+import { toLiveBoard } from './features/publicTournament/americano';
+import { getLiveLayout, type ViewMode } from './features/publicTournament/liveLayouts';
+import { queenBoard, queenBracket, ENGLISH_NAMES, type QueenState } from './features/publicTournament/__tests__/fixtures/queenBoard';
 import type { BracketTheme, PublicBracketData, PublicGroup, PublicMatch, PublicStanding } from './features/publicTournament/types';
 
 const q = new URLSearchParams(location.search);
@@ -298,6 +313,111 @@ function Preview(): React.ReactElement {
     );
 }
 
+/** Sixteen Hebrew players; index 2 is the longest realistic name, as in LONG above. */
+const QUEEN_HE: Array<[string, string]> = [
+    ['עומר', 'דהן'], ['דנה', 'ברק'], ['אלכסנדר', 'קונסטנטינוב'], ['רותם', 'פרץ'],
+    ['יובל', 'גבאי'], ['מיכאל', 'אברמוביץ׳'], ['אסף', 'כהן'], ['גלי', 'שפירא'],
+    ['רועי', 'ביטון'], ['ליאור', 'אזולאי'], ['ניר', 'פרידמן'], ['סיון', 'רוזן'],
+    ['גיא', 'מזרחי'], ['טליה', 'שפירא'], ['עדי', 'אוחיון'], ['שירה', 'גולן'],
+];
+const QUEEN_EN: Array<[string, string]> = ENGLISH_NAMES.map((p, i) => (i === 2 ? ['Alexander', 'Konstantinov'] : p));
+const QUEEN_STATES: QueenState[] = ['mid', 'ladder', 'playoff', 'done'];
+
+function QueenPreview(): React.ReactElement {
+    const stateParam = q.get('state') as QueenState | null;
+    const state: QueenState = stateParam && QUEEN_STATES.includes(stateParam) ? stateParam : 'mid';
+    const courts = Number(q.get('courts') ?? 4);
+    const names = (lang === 'he' ? QUEEN_HE : QUEEN_EN);
+    const filled = Array.from({ length: 4 * courts }, (_, i): [string, string] =>
+        names[i % names.length].map((part, k) => (k === 1 && i >= names.length ? `${part} ${Math.floor(i / names.length) + 1}` : part)) as [string, string]);
+    const raw = queenBoard({
+        state, courts, names: filled, dqIndex: withDq ? 9 : undefined,
+        courtName: rank => (lang === 'he' ? `מגרש ${rank}` : `Court ${rank}`),
+    });
+    const board = toLiveBoard(queenBracket(raw, lang === 'he' ? 'מלכת המגרש — ערב שלישי' : 'Queen of the Court — Tuesday'));
+    const layout = getLiveLayout(board);
+    const viewParam = q.get('view') as ViewMode | null;
+    const view: ViewMode = viewParam && layout.accepts(viewParam) ? viewParam : layout.defaultView;
+    const tabs = layout.tabs(!phone);
+
+    const controls = (
+        <div dir="ltr" className="fixed left-2 top-2 z-50 flex flex-wrap items-center gap-1 rounded-lg bg-black/75 p-1.5 font-sans backdrop-blur">
+            {QUEEN_STATES.map(v => (
+                <button key={v} className={qbtn(state === v)} onClick={() => set('state', v)}>{v}</button>
+            ))}
+            <span className="px-1 text-[10px] font-black uppercase text-white/50">view</span>
+            {tabs.map(v => (
+                <button key={v} className={qbtn(view === v)} onClick={() => set('view', v)}>{v}</button>
+            ))}
+            <span className="px-1 text-[10px] font-black uppercase text-white/50">courts</span>
+            {[2, 4, 6, 8, 12, 16].map(v => (
+                <button key={v} className={qbtn(courts === v)} onClick={() => set('courts', String(v))}>{v}</button>
+            ))}
+            <button className={qbtn(withDq)} onClick={() => set('dq', withDq ? '0' : '1')}>dq</button>
+            <button className={qbtn(phone)} onClick={() => set('phone', phone ? '0' : '1')}>{phone ? 'phone' : 'tv'}</button>
+            <button className={qbtn(lang === 'he')} onClick={() => set('lang', lang === 'he' ? 'en' : 'he')}>{lang}</button>
+            {(['dark', 'light', 'gradient'] as const).map(v => (
+                <button key={v} className={qbtn(theme === v)} onClick={() => set('theme', v)}>{v}</button>
+            ))}
+        </div>
+    );
+
+    if (phone) {
+        return (
+            <>
+                {controls}
+                <div dir={lang === 'he' ? 'rtl' : 'ltr'} data-bracket-theme={theme} className="min-h-screen text-(--pb-text) [background:var(--pb-surface)]">
+                    <div data-testid="phone-column" className="mx-auto w-[390px] pt-16">
+                        <div className="px-4 py-3">
+                            <ViewTabs view={view} onSelect={v => set('view', v)} isAutoRotate={false} onToggleAutoRotate={() => {}} showAutoRotate={false} tabs={tabs} rotateMs={12000} />
+                        </div>
+                        <LiveLayoutView kind={layout.kind} view={view} bracket={board} isBigScreen={false} dir={lang === 'he' ? 'rtl' : 'ltr'} />
+                    </div>
+                </div>
+            </>
+        );
+    }
+
+    return (
+        <>
+            {controls}
+            <div dir={lang === 'he' ? 'rtl' : 'ltr'} data-bracket-theme={theme} className="h-screen overflow-hidden text-(--pb-text) [background:var(--pb-surface)]">
+                <TvCanvas>
+                    <PublicHeader
+                        tournamentName={board.tournament_name}
+                        isReconnecting={false}
+                        updatedAt={new Date()}
+                        theme={theme}
+                        onCycleTheme={() => set('theme', theme === 'dark' ? 'light' : theme === 'light' ? 'gradient' : 'dark')}
+                        isBigScreen
+                        clubLogoUrl={null}
+                        clubName="Rally Club"
+                    />
+                    <div className="mx-auto w-full max-w-md shrink-0 px-4 py-1">
+                        <ViewTabs
+                            view={view} onSelect={v => set('view', v)} isAutoRotate
+                            onToggleAutoRotate={() => {}} showAutoRotate={layout.canAutoRotate}
+                            tabs={tabs} rotateMs={12000}
+                        />
+                    </div>
+                    <main data-testid="tv-main" className="min-h-0 flex-1 overflow-hidden">
+                        <LiveLayoutView kind={layout.kind} view={view} bracket={board} isBigScreen dir={lang === 'he' ? 'rtl' : 'ltr'} />
+                    </main>
+                    <footer className="flex shrink-0 items-center justify-between gap-4 border-t border-(--pb-border) bg-(--pb-card-header) px-8 pb-3 pt-2">
+                        <QrPanel />
+                        <CourtRail bracket={board} />
+                        <SponsorStrip sponsors={[]} />
+                    </footer>
+                </TvCanvas>
+            </div>
+        </>
+    );
+}
+
+function qbtn(active: boolean): string {
+    return `px-2 py-0.5 rounded text-[11px] font-bold border ${active ? 'bg-white text-black border-white' : 'bg-black/60 text-white/70 border-white/25'}`;
+}
+
 ReactDOM.createRoot(document.getElementById('root')!).render(
-    <BrowserRouter><Preview /></BrowserRouter>,
+    <BrowserRouter>{q.get('variant') === 'queen' ? <QueenPreview /> : <Preview />}</BrowserRouter>,
 );
