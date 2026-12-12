@@ -3,7 +3,6 @@ import { useTranslation } from 'react-i18next';
 import { cn } from '@/lib/utils';
 import { FitText } from './FitText';
 import { RatingChip } from './RatingChip';
-import { RankNumeral } from './RankNumeral';
 import { TvCard, TvCardColumns } from './TvCard';
 import { sharedPlaces } from '../queen';
 import { playerFullName } from '../utils';
@@ -145,8 +144,8 @@ function DqBadge({ small }: { small?: boolean }): React.ReactElement {
 
 type RowHeight = 'normal' | 'dense' | 'tight';
 type Widths = { place: string; wl: string; pts: string; playoff: string };
-const WIDE: Widths = { place: 'w-12', wl: 'w-9', pts: 'w-12', playoff: 'w-20' };
-const NARROW: Widths = { place: 'w-12', wl: 'w-7', pts: 'w-9', playoff: 'w-12' };
+const WIDE: Widths = { place: 'w-8', wl: 'w-9', pts: 'w-12', playoff: 'w-20' };
+const NARROW: Widths = { place: 'w-7', wl: 'w-7', pts: 'w-9', playoff: 'w-12' };
 const GRID_COLS: Record<number, string> = { 1: 'mx-auto w-full max-w-3xl grid-cols-1', 2: 'grid-cols-2', 3: 'grid-cols-3', 4: 'grid-cols-4' };
 
 function TvRow({ row, ranked, showPlayoff, height, w }: { row: Row; ranked: boolean; showPlayoff: boolean; height: RowHeight; w: Widths }): React.ReactElement {
@@ -171,9 +170,10 @@ function TvRow({ row, ranked, showPlayoff, height, w }: { row: Row; ranked: bool
                 dq && 'opacity-60',
             )}
         >
-            <RankNumeral widthClass={w.place} dense={dense} highlight={finalist}>
+            {/* Owner feedback 2026-12-12: the place is a small, muted label, not a big numeral. */}
+            <span data-testid="queen-place" className={cn(w.place, num, 'shrink-0 text-center font-bold tabular-nums', finalist ? 'text-(--pb-highlight)' : 'text-(--pb-text-faint)')}>
                 <Place row={row} />
-            </RankNumeral>
+            </span>
             {/* Narrow columns wrap the disqualified badge under the name rather than squeeze it. */}
             <span className={cn('flex min-w-0 flex-1 items-center', narrow ? 'flex-wrap gap-x-2' : 'gap-2')}>
                 <FitText
