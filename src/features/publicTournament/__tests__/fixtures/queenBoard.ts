@@ -207,6 +207,15 @@ export function queenBoard(options: QueenOptions) {
     const ladderDone = state !== 'mid';
     const playoffCutTied = state === 'tie' && tied.has(finalists[3]) && tied.has(ladder.filter(i => i !== dq)[4]);
 
+    // `is_finalist` as rally-api sets it (`rank_places`): once the playoff is drawn, the four seated;
+    // before, only the CERTAIN qualifiers (`playoff_qualifiers().certain`) — while the 4th is level
+    // with the 5th on ladder wins AND difference and unordered, the rows above that group only
+    // (three in the `tie` state). The organiser orders nothing before the draw here, so a level cut
+    // is always unordered.
+    const eligible = ladder.filter(i => i !== dq);
+    const cutLevel = playoff.length === 0 && eligible.length > 4 && level(ladderTally[eligible[3]], ladderTally[eligible[4]]);
+    const isFinalist = new Set(cutLevel ? finalists.filter(i => !level(ladderTally[i], ladderTally[finalists[3]])) : finalists);
+
     const id = (i: number): string => `p${i + 1}`;
     const reg = (i: number): string => `reg-${i + 1}`;
     const player = (i: number) => ({
@@ -270,7 +279,7 @@ export function queenBoard(options: QueenOptions) {
         playoff_points: playoffTally.has(i) ? po(i).pf : null,
         playoff_wins: playoffTally.has(i) ? po(i).wins : null,
         playoff_diff: playoffTally.has(i) ? diffOf(po(i)) : null,
-        is_finalist: finalists.includes(i),
+        is_finalist: isFinalist.has(i),
     }));
 
     const board = {

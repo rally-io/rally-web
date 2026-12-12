@@ -154,3 +154,47 @@ export function sharedPlaces(board: PublicAmericano): Map<number, number> {
     });
     return places;
 }
+
+/** The playoff always seats four (rally-api `queen.PLAYOFF_SIZE`); the API sends no field for it. */
+export const PLAYOFF_SIZE = 4;
+
+export type PlayoffCut = {
+    /** Index of the row the cut line goes under; -1 for no line. */
+    after: number;
+    /**
+     * While the cut is tied (`playoff_cut_tied`): the rows level with the 4th on ladder wins AND
+     * ladder difference — the players contending for the last seat(s). Empty otherwise.
+     */
+    contenders: Set<number>;
+};
+
+/**
+ * Where the ladder table's cut line goes, and who is still contending for a seat. The line always
+ * stands for the playoff's four seats — never a count of `is_finalist` rows: while the cut is tied
+ * the API flags only the certain qualifiers (rally-api `playoff_qualifiers().certain`), e.g. three,
+ * and the line read "top 3" (E2E 2026-12-12).
+ *
+ * - Playoff drawn: under the last seated finalist still in (rows with a playoff line).
+ * - Cut tied: under the whole tied group, whose rows all share place 4 — so the line reads
+ *   "places 1–4 … top 4" with every contender above it, none wrongly shown as out.
+ * - Otherwise: under the fourth row still in (a disqualified row sits last and never counts).
+ *
+ * Nothing before the first game is in (the table is registration order then).
+ */
+export function playoffCut(board: PublicAmericano): PlayoffCut {
+    const rows = board.standings;
+    const contenders = new Set<number>();
+    if (!rows.some(s => s.games > 0)) return { after: -1, contenders };
+    const active = rows.flatMap((s, i) => (s.is_disqualified ? [] : [i]));
+    if (rows.some(hasPlayoffLine)) {
+        const seated = active.filter(i => hasPlayoffLine(rows[i]));
+        return { after: seated[seated.length - 1] ?? -1, contenders };
+    }
+    if (active.length === 0) return { after: -1, contenders };
+    const fourth = active[Math.min(PLAYOFF_SIZE, active.length) - 1];
+    if (!board.playoff_cut_tied) return { after: fourth, contenders };
+    // Before the draw the table is in ladder order, so the rows level with the 4th are one run.
+    const cut = rows[fourth];
+    active.filter(i => rows[i].wins === cut.wins && rows[i].points_diff === cut.points_diff).forEach(i => contenders.add(i));
+    return { after: Math.max(fourth, ...contenders), contenders };
+}

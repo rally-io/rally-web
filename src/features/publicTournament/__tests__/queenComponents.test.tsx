@@ -153,6 +153,40 @@ describe('the ladder table', () => {
         expect(screen.getByTestId('queen-cut-tied')).toHaveTextContent('Level on wins and point difference for a playoff seat');
     });
 
+    // Regression (E2E against rally-api, 2026-12-12): while the cut is tied the API sets
+    // is_finalist only on the certain qualifiers, and the line counted those — "Top 3 …".
+    it.each([true, false])('while the cut is tied, the line still says 4 and sits under the tied group, its rows outlined (big screen: %s)', isBig => {
+        const bracket = live('tie');
+        const standings = bracket.americano!.standings;
+        expect(bracket.americano!.playoff_cut_tied).toBe(true);
+        expect(standings.filter(s => s.is_finalist)).toHaveLength(3);
+        renderView(bracket, 'standings', isBig);
+        const line = screen.getByTestId('queen-cut-line');
+        expect(line).toHaveTextContent('Top 4 play the playoff');
+        const rows = screen.getAllByTestId('queen-row');
+        // The three certain seats highlighted; the two level for the 4th seat outlined, sharing place 4.
+        expect(rows.map(r => r.hasAttribute('data-finalist'))).toEqual(rows.map((_, i) => i < 3));
+        expect(rows.map(r => r.hasAttribute('data-contender'))).toEqual(rows.map((_, i) => i === 3 || i === 4));
+        expect([rows[3], rows[4]].map(r => within(r).getByTestId('tied-place').textContent)).toEqual(['4', '4']);
+        // The line under the whole tied group: every contender above it, nobody shown as out.
+        expect(line.previousElementSibling).toBe(rows[4]);
+        expect(screen.getAllByTestId('queen-cut-line')).toHaveLength(1);
+    });
+
+    it.each([true, false])('mid-ladder, a 4th level with the 5th still gets a line under four rows that says 4 (big screen: %s)', isBig => {
+        const raw = queenBoard({ state: 'mid' });
+        // As rally-api sends it: the 5th level with the 4th, so only the top three are certain.
+        const standings = raw.standings.map((s, i) => (i === 4 ? { ...s, wins: raw.standings[3].wins, points_diff: raw.standings[3].points_diff }
+            : i === 3 ? { ...s, is_finalist: false } : s));
+        renderView(toLiveBoard(queenBracket({ ...raw, standings })), 'standings', isBig);
+        const line = screen.getByTestId('queen-cut-line');
+        expect(line).toHaveTextContent('Top 4 play the playoff');
+        const rows = screen.getAllByTestId('queen-row');
+        expect(line.previousElementSibling).toBe(rows[3]);
+        expect(rows.map(r => r.hasAttribute('data-finalist'))).toEqual(rows.map((_, i) => i < 4));
+        expect(rows.some(r => r.hasAttribute('data-contender'))).toBe(false);
+    });
+
     it('marks nothing before the first game is in', () => {
         const raw = queenBoard({ state: 'mid' });
         const fresh = {

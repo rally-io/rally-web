@@ -25,7 +25,8 @@ describe('the Queen of the Court board fields (rally-api contract 2026-12-10)', 
         expect(board.playoff_cut_tied).toBe(true);
         expect(board.tie_groups.length).toBeGreaterThan(0);
         expect(Object.keys(board.movement).sort()).toEqual(['2', '3', '4', '5', '6', '7', '8']);
-        expect(board.standings.filter(s => s.is_finalist)).toHaveLength(4);
+        // While the cut is tied the API flags only the certain qualifiers: the three above the tie.
+        expect(board.standings.filter(s => s.is_finalist)).toHaveLength(3);
         expect(board.standings.some(s => s.is_tied)).toBe(true);
         expect(board.standings.every(s => s.playoff_points == null && s.playoff_wins == null && s.playoff_diff == null)).toBe(true);
         expect(board.standings[0].registration_id).toMatch(/^reg-/);
