@@ -16,7 +16,7 @@ type QueenLadderProps = {
 type Row = {
     s: PublicAmericanoStanding;
     index: number;
-    /** "=5": the place a tied row shares with the rest of its tie; null when not tied. */
+    /** The place a tied row shares with the rest of its tie; null when not tied. */
     shared: number | null;
 };
 
@@ -24,7 +24,7 @@ type Row = {
  * A Queen of the Court evening's table: wins first, then losses, points for and against, in the
  * order the API sends (contract A1/A2 — places 1–4 by playoff points once there is one, the rest
  * by ladder wins, ties left to the organiser). The playoff seats are highlighted and closed off by
- * the cut line; a row level with a neighbour that the organiser has not ordered reads "=5" on each
+ * the cut line; a row level with a neighbour that the organiser has not ordered reads the shared place (5) on each
  * row of the tie. Playoff points get their own column once a playoff exists.
  */
 export function QueenLadder({ board, isBigScreen }: QueenLadderProps): React.ReactElement {
@@ -114,14 +114,15 @@ export function QueenLadder({ board, isBigScreen }: QueenLadderProps): React.Rea
     );
 }
 
-/** The row's place: "=5" on a tied row (one left-to-right run, so RTL cannot turn it into "5="). */
+/** The row's place. A tied row shows the place its tie shares, as a plain number (owner feedback
+ * 2026-12-12: no "=" sign); the banner above the table says a tie is waiting for the organiser. */
 function Place({ row }: { row: Row }): React.ReactElement {
     const { t } = useTranslation();
     if (row.s.is_disqualified) return <>—</>;
     if (row.shared == null) return <>{row.s.position}</>;
     return (
-        <span dir="ltr" data-testid="tied-place" title={t('public_bracket.queen.tied', 'Tied')}>
-            ={row.shared}
+        <span data-testid="tied-place" title={t('public_bracket.queen.tied', 'Tied')}>
+            {row.shared}
         </span>
     );
 }

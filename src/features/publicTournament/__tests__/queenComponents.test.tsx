@@ -113,17 +113,16 @@ describe('the ladder table', () => {
         expect(screen.getAllByText('PA').length).toBeGreaterThan(0);
     });
 
-    it('marks a tied row with the place its tie shares, as one left-to-right run', () => {
+    it('shows a tied row the place its tie shares, as a plain number with no "="', () => {
         const bracket = live('tie');
         renderView(bracket, 'standings', true);
         const tiedRows = screen.getAllByTestId('queen-row').filter(r => r.hasAttribute('data-tied'));
         expect(tiedRows.length).toBe(bracket.americano!.standings.filter(s => s.is_tied).length);
         const marks = screen.getAllByTestId('tied-place');
         expect(marks).toHaveLength(tiedRows.length);
-        marks.forEach(m => {
-            expect(m).toHaveAttribute('dir', 'ltr');
-            expect(m.textContent).toMatch(/^=\d+$/);
-        });
+        marks.forEach(m => expect(m.textContent).toMatch(/^\d+$/));
+        // Rows of one tie share one place.
+        expect(new Set(marks.map(m => m.textContent)).size).toBeLessThan(marks.length);
         expect(screen.getByTestId('queen-cut-tied')).toHaveTextContent('Tied for a playoff seat');
     });
 

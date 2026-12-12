@@ -94,7 +94,7 @@ export function queenWinner(bracket: PublicBracketData): PublicAmericanoStanding
 }
 
 /**
- * Row index → the place a tied row shares with the rest of its tie ("=5" on each of three rows
+ * Row index → the place a tied row shares with the rest of its tie (5 on each of three rows
  * level on wins). The API numbers tied rows apart in display order and flags them `is_tied`; the
  * groups come from `tie_groups` (registration ids). A flagged row the groups do not cover (an API
  * without registration ids) joins the flagged rows next to it on the same ranking value.
