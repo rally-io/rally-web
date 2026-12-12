@@ -5,12 +5,11 @@ import { toLiveBoard } from '../americano';
 import { getLiveLayout } from '../liveLayouts';
 import {
     courtsTopFirst, currentLadderRound, isPlayoffFinished, isQueenOfCourt, ladderRoundLabel, ladderRounds,
-    movementOf, playoffRounds, queenWinner, sharedPlaces,
+    movementOf, playoffCut, playoffRounds, queenWinner,
 } from '../queen';
 import { getRoundName } from '../utils';
 import { RAW_BOARD, americanoBracket } from './fixtures/americanoBoard';
 import { queenBoard, queenBracket } from './fixtures/queenBoard';
-import type { PublicAmericano } from '../types';
 
 const t = i18n.t.bind(i18n);
 const live = (state: Parameters<typeof queenBoard>[0]['state'], extra: Partial<Parameters<typeof queenBoard>[0]> = {}) =>
@@ -18,16 +17,13 @@ const live = (state: Parameters<typeof queenBoard>[0]['state'], extra: Partial<P
 
 describe('the Queen of the Court board fields (rally-api contract 2026-12-10)', () => {
     it('parses every new field under its contract name', () => {
-        const board = queenBracket(queenBoard({ state: 'tie' })).americano!;
+        const board = queenBracket(queenBoard({ state: 'ladder' })).americano!;
         expect(board.variant).toBe('queen_of_court');
         expect(board.ladder_rounds).toBe(8);
         expect(board.courts).toBe(4);
-        expect(board.playoff_cut_tied).toBe(true);
-        expect(board.tie_groups.length).toBeGreaterThan(0);
         expect(Object.keys(board.movement).sort()).toEqual(['2', '3', '4', '5', '6', '7', '8']);
-        // While the cut is tied the API flags only the certain qualifiers: the three above the tie.
-        expect(board.standings.filter(s => s.is_finalist)).toHaveLength(3);
-        expect(board.standings.some(s => s.is_tied)).toBe(true);
+        // The ranking is total (addendum 2026-12-12 (2)): always exactly four projected finalists.
+        expect(board.standings.filter(s => s.is_finalist)).toHaveLength(4);
         expect(board.standings.every(s => s.playoff_points == null && s.playoff_wins == null && s.playoff_diff == null)).toBe(true);
         expect(board.standings[0].registration_id).toMatch(/^reg-/);
     });
@@ -50,9 +46,9 @@ describe('the Queen of the Court board fields (rally-api contract 2026-12-10)', 
 
     it('an API from before the contract parses to the "not this variant" defaults, without throwing', () => {
         const board = queenBracket(queenBoard({ state: 'playoff', legacy: true })).americano!;
-        expect(board).toMatchObject({ movement: {}, playoff_rounds: [], tie_groups: [], playoff_cut_tied: false });
+        expect(board).toMatchObject({ movement: {}, playoff_rounds: [] });
         expect(board.ladder_rounds ?? null).toBeNull();
-        expect(board.standings.every(s => !s.is_tied && !s.is_finalist && s.playoff_points == null && s.playoff_wins == null)).toBe(true);
+        expect(board.standings.every(s => !s.is_finalist && s.playoff_points == null && s.playoff_wins == null)).toBe(true);
     });
 
     it('a malformed field degrades that field only', () => {
@@ -64,11 +60,26 @@ describe('the Queen of the Court board fields (rally-api contract 2026-12-10)', 
         expect(board.rounds.length).toBeGreaterThan(0);
         expect(board.variant).toBe('queen_of_court');
     });
+
+    // Addendum 2026-12-12 (2): the API breaks every tie itself and no longer sends tie fields.
+    it('keeps no tie field, even from an API that still sends one', () => {
+        const raw = queenBoard({ state: 'ladder' });
+        const board = queenBracket({
+            ...raw, tie_groups: [['reg-1', 'reg-2']], playoff_cut_tied: true,
+            standings: raw.standings.map(s => ({ ...s, is_tied: true })),
+        }).americano!;
+        expect(board).not.toHaveProperty('tie_groups');
+        expect(board).not.toHaveProperty('playoff_cut_tied');
+        board.standings.forEach(s => expect(s).not.toHaveProperty('is_tied'));
+        expect(raw).not.toHaveProperty('tie_groups');
+        expect(raw).not.toHaveProperty('playoff_cut_tied');
+        raw.standings.forEach(s => expect(s).not.toHaveProperty('is_tied'));
+    });
 });
 
 describe('the fixture ranks by the owner\'s rules (2026-12-12)', () => {
     const diffKey = (wins: number, diff: number): number => wins * 10_000 + diff;
-    it.each(['mid', 'tie', 'playoff', 'done'] as const)('%s: the ladder by wins, then ladder +/-; places 1–4 by playoff wins, then playoff +/-', state => {
+    it.each(['mid', 'ladder', 'playoff', 'done'] as const)('%s: the ladder by wins, then ladder +/-; places 1–4 by playoff wins, then playoff +/-', state => {
         const rows = queenBracket(queenBoard({ state })).americano!.standings;
         const inPlayoff = rows.filter(s => s.playoff_wins != null);
         const ladder = rows.filter(s => s.playoff_wins == null && !s.is_disqualified);
@@ -79,17 +90,13 @@ describe('the fixture ranks by the owner\'s rules (2026-12-12)', () => {
         if (state === 'done') expect(inPlayoff.map(s => [s.playoff_wins, s.playoff_diff])).toEqual([[2, 8], [2, 4], [2, 0], [0, -12]]);
     });
 
-    it('a tie is level on wins AND +/-: every tie group shares both', () => {
-        const board = queenBracket(queenBoard({ state: 'tie' })).americano!;
-        const byReg = new Map(board.standings.map(s => [s.registration_id, s]));
-        expect(board.tie_groups.length).toBeGreaterThan(0);
-        board.tie_groups.forEach(group => {
-            const keys = new Set(group.map(id => `${byReg.get(id)!.wins}:${byReg.get(id)!.points_diff}`));
-            expect(keys.size).toBe(1);
-        });
-        // The cut: 4th and 5th level on both.
+    it('the ranking is total: every row its own place, 4th and 5th level on wins and +/- included', () => {
+        const board = queenBracket(queenBoard({ state: 'ladder' })).americano!;
+        expect(board.standings.map(s => s.position)).toEqual(board.standings.map((_, i) => i + 1));
+        // The cut the API's later tiebreaks decide: 4th and 5th level on wins and +/-.
         const [, , , fourth, fifth] = board.standings;
         expect([fourth.wins, fourth.points_diff]).toEqual([fifth.wins, fifth.points_diff]);
+        expect([fourth.is_finalist, fifth.is_finalist]).toEqual([true, false]);
     });
 });
 
@@ -139,7 +146,7 @@ describe('queen helpers', () => {
     });
 
     it('names a winner only once the playoff is over', () => {
-        expect(queenWinner(live('tie'))).toBeNull();
+        expect(queenWinner(live('ladder'))).toBeNull();
         expect(queenWinner(live('playoff'))).toBeNull();
         expect(isPlayoffFinished(live('playoff'))).toBe(false);
         const done = live('done');
@@ -155,38 +162,27 @@ describe('queen helpers', () => {
     });
 });
 
-describe('sharedPlaces', () => {
-    const row = (position: number, wins: number, tied: boolean, reg: string | null = null, diff = 0) => ({
-        position, registration_id: reg, player: null, games: 8, points_for: 0, points_against: 0, points_diff: diff,
-        wins, ties: 0, losses: 8 - wins, is_disqualified: false, projected_final_court: null,
-        is_tied: tied, playoff_points: null, playoff_wins: null as number | null, playoff_diff: null as number | null, is_finalist: false,
-    });
-    const board = (standings: ReturnType<typeof row>[], tie_groups: string[][] = []): PublicAmericano =>
-        ({ ...live('mid').americano!, standings, tie_groups });
-
-    it('gives every row of a tie the place of its first row, from tie_groups', () => {
-        const b = board([row(1, 6, false, 'a'), row(2, 5, true, 'b'), row(3, 5, true, 'c'), row(4, 5, true, 'd'), row(5, 3, false, 'e')], [['b', 'c', 'd']]);
-        expect([...sharedPlaces(b)]).toEqual([[1, 2], [2, 2], [3, 2]]);
+describe('playoffCut', () => {
+    it('sits under place 4 before the draw, 4th and 5th level on wins and +/- or not', () => {
+        const board = live('ladder').americano!;
+        expect(playoffCut(board)).toBe(3);
+        expect(playoffCut(live('mid').americano!)).toBe(3);
     });
 
-    it('without registration ids, joins flagged neighbours on the same wins', () => {
-        const b = board([row(1, 6, true), row(2, 6, true), row(3, 5, true), row(4, 5, true), row(5, 4, false)]);
-        expect([...sharedPlaces(b)]).toEqual([[0, 1], [1, 1], [2, 3], [3, 3]]);
+    it('counts only rows still in: a disqualified row never takes a seat', () => {
+        const board = live('mid', { dqIndex: 0 }).americano!;
+        expect(board.standings[board.standings.length - 1].is_disqualified).toBe(true);
+        expect(playoffCut(board)).toBe(3);
     });
 
-    it('without registration ids, flagged neighbours level on wins but not on difference are two ties', () => {
-        const b = board([row(1, 6, true, null, 10), row(2, 6, true, null, 10), row(3, 6, true, null, 4), row(4, 6, true, null, 4)]);
-        expect([...sharedPlaces(b)]).toEqual([[0, 1], [1, 1], [2, 3], [3, 3]]);
+    it('sits under the last seated finalist once the playoff is drawn', () => {
+        expect(playoffCut(live('playoff').americano!)).toBe(3);
+        expect(playoffCut(live('done').americano!)).toBe(3);
     });
 
-    it('in the playoff, joins on playoff wins and playoff difference', () => {
-        const po = (position: number, w: number, d: number) => ({ ...row(position, 6, true), playoff_wins: w, playoff_diff: d });
-        const b = board([po(1, 2, 8), po(2, 1, 4), po(3, 1, 4), po(4, 1, 2)]);
-        expect([...sharedPlaces(b)]).toEqual([[0, 1], [1, 2], [2, 2], [3, 4]]);
-    });
-
-    it('marks nothing on a row that is not flagged, even level on wins', () => {
-        expect(sharedPlaces(board([row(1, 5, false, 'a'), row(2, 5, false, 'b')], [])).size).toBe(0);
+    it('draws no line before the first game is in', () => {
+        const board = live('mid').americano!;
+        expect(playoffCut({ ...board, standings: board.standings.map(s => ({ ...s, games: 0 })) })).toBe(-1);
     });
 });
 
@@ -219,7 +215,7 @@ describe('the live layout', () => {
     });
 
     it('an Americano board carrying the new fields with variant "americano" is still a plain Americano', () => {
-        const raw = { ...RAW_BOARD, variant: 'americano', ladder_rounds: null, movement: {}, playoff_rounds: [], tie_groups: [] };
+        const raw = { ...RAW_BOARD, variant: 'americano', ladder_rounds: null, movement: {}, playoff_rounds: [] };
         expect(getLiveLayout(toLiveBoard(americanoBracket(raw))).kind).toBe('americano');
     });
 });

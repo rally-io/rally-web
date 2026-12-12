@@ -48,10 +48,10 @@ describe('the live page for a Queen of the Court evening', () => {
 
     it('the Standings tab is the ladder', async () => {
         setScreen(false);
-        renderPage(queenBracket(queenBoard({ state: 'tie' })));
+        renderPage(queenBracket(queenBoard({ state: 'ladder' })));
         await userEvent.click((await screen.findAllByRole('button', { name: 'Standings' }))[0]);
         expect(screen.getAllByTestId('queen-row')).toHaveLength(16);
-        expect(screen.getByTestId('queen-cut-tied')).toBeInTheDocument();
+        expect(screen.getByTestId('queen-cut-line')).toHaveTextContent('Top 4 play the playoff');
     });
 
     it('jumps to the playoff once it is drawn, under its own "Playoff" tab', async () => {

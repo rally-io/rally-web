@@ -46,11 +46,11 @@
  * by the contract's own rules (__tests__/fixtures/queenBoard.ts) and drawn by the real page's
  * renderer (LiveLayoutView kind "queen"):
  *
- *     /preview.html?variant=queen&state=mid|tie|playoff|done&view=games|standings|playoff
+ *     /preview.html?variant=queen&state=mid|ladder|playoff|done&view=games|standings|playoff
  *                  &courts=N&dq=1&phone=1&lang=he|en&theme=…
  *
- * `state`: mid = round 5 of 8 on court; tie = the ladder over with 4th and 5th level on wins and point difference, unordered;
- * playoff = game 2 of 3 live; done = the playoff in and the winner up. `view` defaults to the
+ * `state`: mid = round 5 of 8 on court; ladder = the ladder over, the playoff not drawn yet (4th and
+ * 5th level on wins and point difference, decided by the API's automatic tiebreak); playoff = game 2 of 3 live; done = the playoff in and the winner up. `view` defaults to the
  * screen the live page lands on. `dq=1` disqualifies a player (the tallest table row).
  */
 /* eslint-disable react-refresh/only-export-components -- an entry point like main.tsx, not a
@@ -321,7 +321,7 @@ const QUEEN_HE: Array<[string, string]> = [
     ['גיא', 'מזרחי'], ['טליה', 'שפירא'], ['עדי', 'אוחיון'], ['שירה', 'גולן'],
 ];
 const QUEEN_EN: Array<[string, string]> = ENGLISH_NAMES.map((p, i) => (i === 2 ? ['Alexander', 'Konstantinov'] : p));
-const QUEEN_STATES: QueenState[] = ['mid', 'tie', 'playoff', 'done'];
+const QUEEN_STATES: QueenState[] = ['mid', 'ladder', 'playoff', 'done'];
 
 function QueenPreview(): React.ReactElement {
     const stateParam = q.get('state') as QueenState | null;

@@ -10,7 +10,7 @@ import he from '@/i18n/locales/he.json';
  */
 const QUEEN = [
     'format_name', 'round_of', 'court_n', 'top_court', 'moved_up', 'moved_down', 'stayed',
-    'col_playoff', 'tied', 'cut_line', 'cut_tied', 'playoff_next', 'playoff', 'playoff_game',
+    'col_playoff', 'cut_line', 'playoff_next', 'playoff', 'playoff_game',
     'playoff_table',
 ].map(k => `public_bracket.queen.${k}`);
 const KEYS = [...QUEEN, 'public_bracket.view_playoff', 'public_bracket.rounds.playoff'];
@@ -40,10 +40,11 @@ describe('queen of the court live-page strings', () => {
         });
     });
 
-    it('says a tie is level on wins AND point difference, not left to the organiser alone (owner 2026-12-12)', () => {
+    // Addendum 2026-12-12 (2): the API breaks every tie itself, so the page has no tie wording left.
+    it('has no tie strings any more', () => {
         ['tied', 'cut_tied'].forEach(k => {
-            expect(read(en, `public_bracket.queen.${k}`)).toMatch(/wins and point difference/);
-            expect(read(he, `public_bracket.queen.${k}`)).toMatch(/ניצחונות.*הפרש/);
+            expect(read(en, `public_bracket.queen.${k}`)).toBe('');
+            expect(read(he, `public_bracket.queen.${k}`)).toBe('');
         });
     });
 

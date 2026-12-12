@@ -6,7 +6,9 @@ import type { PublicAmericano, PublicAmericanoStanding, PublicBracketData, Publi
 /**
  * Queen of the Court (מלכת המגרש) on the live page — rally-api contract 2026-12-10, ranking rules
  * confirmed by the owner 2026-12-12 (ladder: wins, then ladder point difference; places 1–4: playoff
- * wins, then playoff point difference; still level on both → the organiser's order). A variant of
+ * wins, then playoff point difference). The API breaks every remaining tie itself (addendum
+ * 2026-12-12 (2): points scored, court history, a stable coin toss), so the order it sends is total —
+ * no two rows share a place and the page marks no ties. A variant of
  * the Americano type (`structure='americano'`, `americano.variant === 'queen_of_court'`): every
  * player plays every ladder round, winners move up a court and losers down, court `courts` is the
  * TOP court; after `ladder_rounds` rounds the top four play three playoff games.
@@ -115,86 +117,27 @@ export function signedDiff(n: number): string {
     return n > 0 ? `+${n}` : n < 0 ? `${MINUS}${Math.abs(n)}` : '0';
 }
 
-/**
- * Row index → the place a tied row shares with the rest of its tie (5 on each of three rows
- * level on wins and point difference). The API numbers tied rows apart in display order and flags them `is_tied`; the
- * groups come from `tie_groups` (registration ids). A flagged row the groups do not cover (an API
- * without registration ids) joins the flagged rows next to it on the same ranking value.
- */
-export function sharedPlaces(board: PublicAmericano): Map<number, number> {
-    const rows = board.standings;
-    const places = new Map<number, number>();
-    const groupOf = new Map<string, number>();
-    board.tie_groups.forEach((group, g) => group.forEach(id => groupOf.set(id, g)));
-    const firstPlaceOfGroup = new Map<number, number>();
-    rows.forEach(row => {
-        const g = row.registration_id != null ? groupOf.get(row.registration_id) : undefined;
-        if (!row.is_tied || g == null) return;
-        firstPlaceOfGroup.set(g, Math.min(firstPlaceOfGroup.get(g) ?? Infinity, row.position));
-    });
-    // The ranking values a tie is level on (owner 2026-12-12): wins, then point difference — the
-    // playoff's for a finalist once there is a playoff, else the ladder's.
-    const rankingValue = (row: PublicAmericanoStanding): string =>
-        row.playoff_wins != null ? `p${row.playoff_wins}:${row.playoff_diff ?? 0}`
-            : row.playoff_points != null ? `pp${row.playoff_points}`
-                : `w${row.wins}:${row.points_diff}`;
-    let runStart = -1;
-    rows.forEach((row, i) => {
-        if (!row.is_tied) { runStart = -1; return; }
-        const g = row.registration_id != null ? groupOf.get(row.registration_id) : undefined;
-        if (g != null) {
-            places.set(i, firstPlaceOfGroup.get(g) ?? row.position);
-            runStart = -1;
-            return;
-        }
-        const prev = rows[i - 1];
-        const continues = runStart !== -1 && prev?.is_tied && rankingValue(prev) === rankingValue(row);
-        if (!continues) runStart = i;
-        places.set(i, rows[runStart].position);
-    });
-    return places;
-}
-
 /** The playoff always seats four (rally-api `queen.PLAYOFF_SIZE`); the API sends no field for it. */
 export const PLAYOFF_SIZE = 4;
 
-export type PlayoffCut = {
-    /** Index of the row the cut line goes under; -1 for no line. */
-    after: number;
-    /**
-     * While the cut is tied (`playoff_cut_tied`): the rows level with the 4th on ladder wins AND
-     * ladder difference — the players contending for the last seat(s). Empty otherwise.
-     */
-    contenders: Set<number>;
-};
-
 /**
- * Where the ladder table's cut line goes, and who is still contending for a seat. The line always
- * stands for the playoff's four seats — never a count of `is_finalist` rows: while the cut is tied
- * the API flags only the certain qualifiers (rally-api `playoff_qualifiers().certain`), e.g. three,
- * and the line read "top 3" (E2E 2026-12-12).
+ * The index of the row the ladder table's cut line goes under; -1 for no line. The line always
+ * stands for the playoff's four seats — never a count of `is_finalist` rows. The API's order is
+ * total (it breaks every tie itself), so the line always sits under place 4:
  *
  * - Playoff drawn: under the last seated finalist still in (rows with a playoff line).
- * - Cut tied: under the whole tied group, whose rows all share place 4 — so the line reads
- *   "places 1–4 … top 4" with every contender above it, none wrongly shown as out.
  * - Otherwise: under the fourth row still in (a disqualified row sits last and never counts).
  *
  * Nothing before the first game is in (the table is registration order then).
  */
-export function playoffCut(board: PublicAmericano): PlayoffCut {
+export function playoffCut(board: PublicAmericano): number {
     const rows = board.standings;
-    const contenders = new Set<number>();
-    if (!rows.some(s => s.games > 0)) return { after: -1, contenders };
+    if (!rows.some(s => s.games > 0)) return -1;
     const active = rows.flatMap((s, i) => (s.is_disqualified ? [] : [i]));
     if (rows.some(hasPlayoffLine)) {
         const seated = active.filter(i => hasPlayoffLine(rows[i]));
-        return { after: seated[seated.length - 1] ?? -1, contenders };
+        return seated[seated.length - 1] ?? -1;
     }
-    if (active.length === 0) return { after: -1, contenders };
-    const fourth = active[Math.min(PLAYOFF_SIZE, active.length) - 1];
-    if (!board.playoff_cut_tied) return { after: fourth, contenders };
-    // Before the draw the table is in ladder order, so the rows level with the 4th are one run.
-    const cut = rows[fourth];
-    active.filter(i => rows[i].wins === cut.wins && rows[i].points_diff === cut.points_diff).forEach(i => contenders.add(i));
-    return { after: Math.max(fourth, ...contenders), contenders };
+    if (active.length === 0) return -1;
+    return active[Math.min(PLAYOFF_SIZE, active.length) - 1];
 }

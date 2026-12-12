@@ -83,9 +83,7 @@ export function QueenCourtsBoard({ bracket, isBigScreen, roundNote }: QueenCourt
 
     const after = waitingForPlayoff ? (
         <p data-testid="queen-ladder-note" className={cn('text-center font-bold text-(--pb-text-muted)', isBigScreen ? 'text-[15px]' : 'text-xs')}>
-            {board?.playoff_cut_tied
-                ? t('public_bracket.queen.cut_tied', 'Level on wins and point difference for a playoff seat — the organizer will set the order')
-                : t('public_bracket.queen.playoff_next', 'The ladder is over — the playoff is drawn next')}
+            {t('public_bracket.queen.playoff_next', 'The ladder is over — the playoff is drawn next')}
         </p>
     ) : null;
 

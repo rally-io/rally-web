@@ -5,7 +5,7 @@ import { FitText } from './FitText';
 import { RatingChip } from './RatingChip';
 import { DiffLabel, SignedDiff } from './SignedDiff';
 import { TvCard, TvCardColumns } from './TvCard';
-import { hasPlayoffLine, playoffCut, PLAYOFF_SIZE, sharedPlaces } from '../queen';
+import { hasPlayoffLine, playoffCut, PLAYOFF_SIZE } from '../queen';
 import { playerFullName } from '../utils';
 import type { PublicAmericano, PublicAmericanoStanding } from '../types';
 
@@ -17,52 +17,34 @@ type QueenLadderProps = {
 type Row = {
     s: PublicAmericanoStanding;
     index: number;
-    /** The place a tied row shares with the rest of its tie; null when not tied. */
-    shared: number | null;
-    /** Holds a playoff seat: above the cut line and not still contending for it. */
+    /** Holds a playoff seat: above the cut line. */
     finalist: boolean;
-    /** Level with the 4th for the last seat(s) while the cut is tied: above the line, outlined. */
-    contender: boolean;
 };
 
 /**
  * A Queen of the Court evening's table: wins, losses and the ladder's point difference (+/-), in
  * the order the API sends (owner's rules 2026-12-12 — places 1–4 by playoff wins then playoff
- * difference once there is a playoff, the rest by ladder wins then ladder difference; rows still
- * level on both are ordered by the organiser). No points for / against columns on the public page
- * (owner: fewer numbers). The playoff seats are highlighted and closed off by the cut line, which
- * always reads the playoff's four seats; while the cut is tied the line sits under the tied group
- * and that group's rows are outlined (`playoffCut`). A row level with a neighbour that the
- * organiser has not ordered reads the shared place (5) on each row of the tie. Once a playoff exists the finalists' playoff wins and playoff +/- get their own column.
+ * difference once there is a playoff, the rest by ladder wins then ladder difference). The API
+ * breaks every remaining tie itself (addendum 2026-12-12 (2)), so every row has its own place and
+ * nothing is marked tied. No points for / against columns on the public page (owner: fewer
+ * numbers). The playoff seats are highlighted and closed off by the cut line, which always reads
+ * the playoff's four seats and sits under place 4 (`playoffCut`). Once a playoff exists the
+ * finalists' playoff wins and playoff +/- get their own column.
  */
 export function QueenLadder({ board, isBigScreen }: QueenLadderProps): React.ReactElement {
     const { t } = useTranslation();
     const standings = board.standings;
-    // Until a game is played every row is level and the order is registration order: nothing is
-    // highlighted, tied or cut yet (the group card's rule).
-    const ranked = standings.some(s => s.games > 0);
-    const shared = ranked ? sharedPlaces(board) : new Map<number, number>();
     const showPlayoff = standings.some(hasPlayoffLine);
-    // The cut line always reads the playoff's size, four; while the cut is tied it sits under the
-    // tied group (see playoffCut) and the rows of that group are outlined, not highlighted.
+    // The cut line always reads the playoff's size, four, under place 4. Until a game is played the
+    // order is registration order: nothing is highlighted or cut yet (the group card's rule).
     const cut = playoffCut(board);
-    const rows: Row[] = standings.map((s, index) => {
-        const contender = cut.contenders.has(index);
-        return {
-            s, index, shared: shared.get(index) ?? null, contender,
-            finalist: !s.is_disqualified && index <= cut.after && !contender,
-        };
-    });
-    const cutNote = ranked && board.playoff_cut_tied && !showPlayoff ? (
-        <p data-testid="queen-cut-tied" className={cn('text-center font-bold text-(--pb-text-muted)', isBigScreen ? 'text-[14px]' : 'text-xs')}>
-            {t('public_bracket.queen.cut_tied', 'Level on wins and point difference for a playoff seat — the organizer will set the order')}
-        </p>
-    ) : null;
+    const rows: Row[] = standings.map((s, index) => ({
+        s, index, finalist: !s.is_disqualified && index <= cut,
+    }));
 
     if (!isBigScreen) {
         return (
             <div className="flex flex-col gap-2 px-4 pb-8">
-                {cutNote}
                 <div data-testid="queen-ladder" className="overflow-hidden rounded-xl border border-(--pb-border) bg-(--pb-card)">
                     <div className="flex items-center gap-2 border-b border-(--pb-border) bg-(--pb-card-header) px-3 py-2 text-[9px] font-black uppercase text-(--pb-text-faint)">
                         <span className="min-w-0 flex-1 text-[10px] tracking-widest">{t('public_bracket.standings', 'Standings')}</span>
@@ -70,8 +52,8 @@ export function QueenLadder({ board, isBigScreen }: QueenLadderProps): React.Rea
                     </div>
                     {rows.map(row => (
                         <React.Fragment key={`${row.s.position}-${row.s.player?.id ?? row.index}`}>
-                            <PhoneRow row={row} ranked={ranked} showPlayoff={showPlayoff} first={row.index === 0} />
-                            {row.index === cut.after && row.index < rows.length - 1 && <CutLine count={PLAYOFF_SIZE} isBigScreen={false} />}
+                            <PhoneRow row={row} showPlayoff={showPlayoff} first={row.index === 0} />
+                            {row.index === cut && row.index < rows.length - 1 && <CutLine count={PLAYOFF_SIZE} isBigScreen={false} />}
                         </React.Fragment>
                     ))}
                 </div>
@@ -89,7 +71,6 @@ export function QueenLadder({ board, isBigScreen }: QueenLadderProps): React.Rea
     const w = narrow ? NARROW : WIDE;
     return (
         <div className="flex h-full min-h-0 flex-col justify-center gap-3 px-8 pb-5">
-            {cutNote && <div className="shrink-0">{cutNote}</div>}
             <div className={cn('grid min-h-0', narrow ? 'gap-3' : 'gap-5', GRID_COLS[columns.length] ?? 'grid-cols-4')}>
                 {columns.map(col => {
                     // Only the column holding the finalists has the playoff column; the others give
@@ -117,8 +98,8 @@ export function QueenLadder({ board, isBigScreen }: QueenLadderProps): React.Rea
                         <div data-testid="queen-ladder" className="flex flex-col gap-0.5 px-3 pb-2">
                             {col.rows.map(row => (
                                 <React.Fragment key={`${row.s.position}-${row.s.player?.id ?? row.index}`}>
-                                    <TvRow row={row} ranked={ranked} showPlayoff={colPlayoff} height={height} w={w} />
-                                    {row.index === cut.after && row.index < rows.length - 1 && <CutLine count={PLAYOFF_SIZE} isBigScreen />}
+                                    <TvRow row={row} showPlayoff={colPlayoff} height={height} w={w} />
+                                    {row.index === cut && row.index < rows.length - 1 && <CutLine count={PLAYOFF_SIZE} isBigScreen />}
                                 </React.Fragment>
                             ))}
                         </div>
@@ -130,17 +111,9 @@ export function QueenLadder({ board, isBigScreen }: QueenLadderProps): React.Rea
     );
 }
 
-/** The row's place. A tied row shows the place its tie shares, as a plain number (owner feedback
- * 2026-12-12: no "=" sign); the banner above the table says a tie is waiting for the organiser. */
+/** The row's place, a plain number (owner feedback 2026-12-12: no "=" sign); "—" when disqualified. */
 function Place({ row }: { row: Row }): React.ReactElement {
-    const { t } = useTranslation();
-    if (row.s.is_disqualified) return <>—</>;
-    if (row.shared == null) return <>{row.s.position}</>;
-    return (
-        <span data-testid="tied-place" title={t('public_bracket.queen.tied', 'Level on wins and point difference')}>
-            {row.shared}
-        </span>
-    );
+    return row.s.is_disqualified ? <>—</> : <>{row.s.position}</>;
 }
 
 function rowName(s: PublicAmericanoStanding): string {
@@ -159,12 +132,6 @@ function DqBadge({ small }: { small?: boolean }): React.ReactElement {
     );
 }
 
-/**
- * A row still contending for the last playoff seat(s) while the cut is tied: a dashed outline in
- * the highlight colour, drawn inside the row (an outline takes no layout space, so no row grows).
- */
-const CONTENDER = 'outline-1 -outline-offset-1 outline-dashed outline-(--pb-highlight)';
-
 type RowHeight = 'normal' | 'dense' | 'tight';
 type Widths = { place: string; wl: string; diff: string; playoff: string; poWins: string; poDiff: string };
 /**
@@ -175,7 +142,7 @@ const WIDE: Widths = { place: 'w-8', wl: 'w-9', diff: 'w-12', playoff: 'w-28', p
 const NARROW: Widths = { place: 'w-7', wl: 'w-7', diff: 'w-10', playoff: 'w-20', poWins: 'w-7', poDiff: 'w-10' };
 const GRID_COLS: Record<number, string> = { 1: 'mx-auto w-full max-w-3xl grid-cols-1', 2: 'grid-cols-2', 3: 'grid-cols-3', 4: 'grid-cols-4' };
 
-function TvRow({ row, ranked, showPlayoff, height, w }: { row: Row; ranked: boolean; showPlayoff: boolean; height: RowHeight; w: Widths }): React.ReactElement {
+function TvRow({ row, showPlayoff, height, w }: { row: Row; showPlayoff: boolean; height: RowHeight; w: Widths }): React.ReactElement {
     const { s } = row;
     const dense = height !== 'normal';
     const tight = height === 'tight';
@@ -183,16 +150,13 @@ function TvRow({ row, ranked, showPlayoff, height, w }: { row: Row; ranked: bool
     const num = tight || narrow ? 'text-[14px]' : 'text-[16px]';
     const big = tight ? 'text-[16px]' : dense ? 'text-[19px]' : 'text-[22px]';
     const dq = s.is_disqualified;
-    const { finalist, contender } = row;
+    const { finalist } = row;
     return (
         <div
             data-testid="queen-row"
             data-finalist={finalist || undefined}
-            data-contender={contender || undefined}
-            data-tied={(ranked && s.is_tied) || undefined}
             className={cn(
                 'flex shrink-0 items-center gap-1.5 rounded-xl',
-                contender && CONTENDER,
                 narrow ? 'px-1.5' : 'px-3',
                 tight ? 'min-h-7' : dense ? 'min-h-10' : 'min-h-[52px]',
                 finalist && 'bg-(--pb-winner-bg)',
@@ -246,19 +210,16 @@ function PhoneColumns({ showPlayoff }: { showPlayoff: boolean }): React.ReactEle
     );
 }
 
-function PhoneRow({ row, ranked, showPlayoff, first }: { row: Row; ranked: boolean; showPlayoff: boolean; first: boolean }): React.ReactElement {
+function PhoneRow({ row, showPlayoff, first }: { row: Row; showPlayoff: boolean; first: boolean }): React.ReactElement {
     const { s } = row;
     const dq = s.is_disqualified;
-    const { finalist, contender } = row;
+    const { finalist } = row;
     return (
         <div
             data-testid="queen-row"
             data-finalist={finalist || undefined}
-            data-contender={contender || undefined}
-            data-tied={(ranked && s.is_tied) || undefined}
             className={cn(
                 'flex items-center gap-2 px-3 py-2 text-xs',
-                contender && CONTENDER,
                 !first && 'border-t border-(--pb-border)',
                 finalist && 'bg-(--pb-winner-bg)',
                 dq && 'opacity-60',
@@ -311,7 +272,7 @@ function PlayoffLine({ s, winsClass, diffClass }: { s: PublicAmericanoStanding; 
     );
 }
 
-/** The line under the last playoff seat (or, while the cut is tied, under the tied group). */
+/** The line under the last playoff seat. */
 function CutLine({ count, isBigScreen }: { count: number; isBigScreen: boolean }): React.ReactElement {
     const { t } = useTranslation();
     return (

@@ -57,10 +57,10 @@ describe('the courts of the round on court', () => {
         expect(screen.getByTestId('queen-round-label')).toHaveTextContent('Round 5');
     });
 
-    it('says the playoff draw is next once the ladder is over, or that the cut is tied', () => {
-        renderView(live('tie'), 'games', true);
+    it.each([true, false])('says the playoff draw is next once the ladder is over, 4th and 5th level or not (big screen: %s)', isBig => {
+        renderView(live('ladder'), 'games', isBig);
         expect(screen.getByTestId('queen-round-label')).toHaveTextContent('Round 8 of 8');
-        expect(screen.getByTestId('queen-ladder-note')).toHaveTextContent('Level on wins and point difference for a playoff seat');
+        expect(screen.getByTestId('queen-ladder-note')).toHaveTextContent('The ladder is over — the playoff is drawn next');
     });
 });
 
@@ -140,42 +140,45 @@ describe('the ladder table', () => {
         expect(screen.queryByText('-5')).toBeNull();
     });
 
-    it('shows a tied row the place its tie shares, as a plain number with no "="', () => {
-        const bracket = live('tie');
-        renderView(bracket, 'standings', true);
-        const tiedRows = screen.getAllByTestId('queen-row').filter(r => r.hasAttribute('data-tied'));
-        expect(tiedRows.length).toBe(bracket.americano!.standings.filter(s => s.is_tied).length);
-        const marks = screen.getAllByTestId('tied-place');
-        expect(marks).toHaveLength(tiedRows.length);
-        marks.forEach(m => expect(m.textContent).toMatch(/^\d+$/));
-        // Rows of one tie share one place.
-        expect(new Set(marks.map(m => m.textContent)).size).toBeLessThan(marks.length);
-        expect(screen.getByTestId('queen-cut-tied')).toHaveTextContent('Level on wins and point difference for a playoff seat');
-    });
-
-    // Regression (E2E against rally-api, 2026-12-12): while the cut is tied the API sets
-    // is_finalist only on the certain qualifiers, and the line counted those — "Top 3 …".
-    it.each([true, false])('while the cut is tied, the line still says 4 and sits under the tied group, its rows outlined (big screen: %s)', isBig => {
-        const bracket = live('tie');
+    // Addendum 2026-12-12 (2): the API breaks every tie itself. A ladder over with 4th and 5th level
+    // on wins and +/- reads like any other: own places, four seats highlighted, the line under 4.
+    it.each([true, false])('4th and 5th level on wins and +/-: plain places, no tie mark, the line under place 4 (big screen: %s)', isBig => {
+        const bracket = live('ladder');
         const standings = bracket.americano!.standings;
-        expect(bracket.americano!.playoff_cut_tied).toBe(true);
-        expect(standings.filter(s => s.is_finalist)).toHaveLength(3);
+        expect([standings[3].wins, standings[3].points_diff]).toEqual([standings[4].wins, standings[4].points_diff]);
         renderView(bracket, 'standings', isBig);
+        const rows = screen.getAllByTestId('queen-row');
+        const places = rows.map(r => (isBig ? within(r).getByTestId('queen-place') : r.firstElementChild!).textContent ?? '');
+        expect(places).toEqual(standings.map(s => String(s.position)));
+        expect(places.some(p => p.includes('='))).toBe(false);
+        expect(rows.map(r => r.hasAttribute('data-finalist'))).toEqual(rows.map((_, i) => i < 4));
+        rows.forEach(r => {
+            expect(r).not.toHaveAttribute('data-tied');
+            expect(r).not.toHaveAttribute('data-contender');
+            expect(r.className).not.toMatch(/outline-dashed/);
+        });
         const line = screen.getByTestId('queen-cut-line');
         expect(line).toHaveTextContent('Top 4 play the playoff');
-        const rows = screen.getAllByTestId('queen-row');
-        // The three certain seats highlighted; the two level for the 4th seat outlined, sharing place 4.
-        expect(rows.map(r => r.hasAttribute('data-finalist'))).toEqual(rows.map((_, i) => i < 3));
-        expect(rows.map(r => r.hasAttribute('data-contender'))).toEqual(rows.map((_, i) => i === 3 || i === 4));
-        expect([rows[3], rows[4]].map(r => within(r).getByTestId('tied-place').textContent)).toEqual(['4', '4']);
-        // The line under the whole tied group: every contender above it, nobody shown as out.
-        expect(line.previousElementSibling).toBe(rows[4]);
+        expect(line.previousElementSibling).toBe(rows[3]);
         expect(screen.getAllByTestId('queen-cut-line')).toHaveLength(1);
+        expect(screen.queryByTestId('tied-place')).toBeNull();
+        expect(screen.queryByTestId('queen-cut-tied')).toBeNull();
+        expect(screen.queryByText(/organizer will set the order/)).toBeNull();
+    });
+
+    it('keeps the place a small, muted label (owner feedback 2026-12-12)', () => {
+        renderView(live('mid'), 'standings', true);
+        const places = screen.getAllByTestId('queen-place');
+        places.slice(4).forEach(p => {
+            expect(p.className).toMatch(/text-\[1[46]px\]/);
+            expect(p.className).toContain('text-(--pb-text-faint)');
+        });
     });
 
     it.each([true, false])('mid-ladder, a 4th level with the 5th still gets a line under four rows that says 4 (big screen: %s)', isBig => {
         const raw = queenBoard({ state: 'mid' });
-        // As rally-api sends it: the 5th level with the 4th, so only the top three are certain.
+        // The 5th level with the 4th, and the 4th not flagged is_finalist: the line reads the
+        // playoff's four seats and the table's order, never a count of is_finalist rows.
         const standings = raw.standings.map((s, i) => (i === 4 ? { ...s, wins: raw.standings[3].wins, points_diff: raw.standings[3].points_diff }
             : i === 3 ? { ...s, is_finalist: false } : s));
         renderView(toLiveBoard(queenBracket({ ...raw, standings })), 'standings', isBig);
@@ -191,16 +194,15 @@ describe('the ladder table', () => {
         const raw = queenBoard({ state: 'mid' });
         const fresh = {
             ...raw,
-            standings: raw.standings.map(s => ({ ...s, games: 0, wins: 0, losses: 0, points_for: 0, points_against: 0, points_diff: 0, is_tied: true })),
+            standings: raw.standings.map(s => ({ ...s, games: 0, wins: 0, losses: 0, points_for: 0, points_against: 0, points_diff: 0 })),
         };
         renderView(toLiveBoard(queenBracket(fresh)), 'standings', true);
-        expect(screen.queryAllByTestId('tied-place')).toHaveLength(0);
         expect(screen.queryByTestId('queen-cut-line')).toBeNull();
         expect(screen.getAllByTestId('queen-row').some(r => r.hasAttribute('data-finalist'))).toBe(false);
     });
 
     it.each([true, false])('shows a playoff column — playoff wins and playoff +/- — only once a playoff exists (big screen: %s)', isBig => {
-        const { unmount } = render(<QueenLayout view="standings" bracket={live('tie')} isBigScreen={isBig} />);
+        const { unmount } = render(<QueenLayout view="standings" bracket={live('ladder')} isBigScreen={isBig} />);
         expect(screen.queryByText('Playoff')).toBeNull();
         expect(screen.queryAllByTestId('playoff-wins')).toHaveLength(0);
         unmount();
@@ -266,7 +268,7 @@ describe('the playoff', () => {
     });
 
     it('falls back to the courts when asked for a playoff that is not drawn', () => {
-        renderView(live('tie'), 'playoff', true);
+        renderView(live('ladder'), 'playoff', true);
         expect(screen.queryByTestId('queen-playoff-games')).toBeNull();
         expect(screen.getAllByTestId('queen-court')).toHaveLength(4);
     });
