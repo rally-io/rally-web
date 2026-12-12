@@ -141,6 +141,7 @@ export const PublicAmericanoStandingSchema = z.object({
     games: z.number().catch(0),
     points_for: z.number().catch(0),
     points_against: z.number().catch(0),
+    /** points_for − points_against. On Queen of the Court: the LADDER games only, never the playoff. */
     points_diff: z.number().catch(0),
     wins: z.number().catch(0),
     ties: z.number().catch(0),
@@ -158,10 +159,23 @@ export const PublicAmericanoStandingSchema = z.object({
      * older API means by sending nothing. The row's registration, which `tie_groups` lists.
      */
     registration_id: z.string().nullish().catch(null),
-    /** Level with a neighbour on the ranking value and not yet ordered by the organiser. */
+    /**
+     * Level with a neighbour on BOTH ranking values — wins, then point difference (the ladder's, or
+     * the playoff's for places 1–4) — and not yet ordered by the organiser.
+     */
     is_tied: z.boolean().catch(false),
-    /** Points scored in the playoff, for the finalists once a playoff exists; null otherwise. */
+    /**
+     * Points scored in the playoff, for the finalists once a playoff exists; null otherwise. Kept
+     * for an API from before the 2026-12-12 ranking rules; the page ranks and shows the two below.
+     */
     playoff_points: z.number().nullish().catch(null),
+    /**
+     * rally-api 2026-12-12 (owner-confirmed ranking): the finalist's wins and point difference over
+     * the three playoff games only (the playoff starts from zero) — places 1–4 are ordered by these,
+     * wins first. Null for everyone else, before the playoff is drawn, and from an older API.
+     */
+    playoff_wins: z.number().nullish().catch(null),
+    playoff_diff: z.number().nullish().catch(null),
     /** One of the playoff seats (projected before the draw). */
     is_finalist: z.boolean().catch(false),
 });
@@ -216,9 +230,9 @@ export const PublicAmericanoSchema = z.object({
     movement: z.record(z.string(), z.record(z.string(), z.string())).catch({}),
     /** The drawn playoff rounds' numbers (three games, one per round, named "Playoff"). */
     playoff_rounds: z.array(z.number()).catch([]),
-    /** The 4th and 5th places are level and the organiser has not ordered them: no playoff draw yet. */
+    /** The 4th and 5th places are level on wins and point difference, unordered: no playoff draw yet. */
     playoff_cut_tied: z.boolean().catch(false),
-    /** Registration ids level on the ranking value and not fully ordered, one list per group, in table order. */
+    /** Registration ids level on wins AND point difference and not fully ordered, one list per group, in table order. */
     tie_groups: z.array(z.array(z.string())).catch([]),
     /** The evening is complete (rally-api sets it with the tournament's status). */
     is_finished: z.boolean().catch(false),

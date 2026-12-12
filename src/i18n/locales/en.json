@@ -1512,16 +1512,14 @@
       "moved_up": "Moved up a court",
       "moved_down": "Moved down a court",
       "stayed": "Same court",
-      "col_for": "PF",
-      "col_against": "PA",
       "col_playoff": "Playoff",
-      "tied": "Tied",
+      "tied": "Level on wins and point difference",
       "cut_line": "Top {{num}} play the playoff",
-      "cut_tied": "Tied for a playoff seat — the organizer will set the order",
+      "cut_tied": "Level on wins and point difference for a playoff seat — the organizer will set the order",
       "playoff_next": "The ladder is over — the playoff is drawn next",
       "playoff": "Playoff",
       "playoff_game": "Game {{num}} of {{total}}",
-      "playoff_points": "Playoff points"
+      "playoff_table": "Playoff standings"
     }
   },
   "screenMessages": {

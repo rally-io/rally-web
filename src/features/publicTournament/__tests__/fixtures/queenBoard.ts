@@ -2,11 +2,13 @@ import { PublicBracketSchema, type PublicBracketData } from '../../types';
 
 /**
  * A Queen of the Court evening shaped like rally-api's `AmericanoBoard` JSON under the build
- * contract of 2026-12-10 (`variant: 'queen_of_court'`), simulated by the contract's own rules so
- * every number on the board agrees with every other: winners of court k move to min(k+1, courts),
- * losers to max(k-1, 1); each court picks a pairing that repeats no partnership (else the
- * fallback); the top four by ladder wins play the three pairings on the top court; places 1–4 by
- * playoff points. Deterministic (seeded), and a plain module: importing it registers no tests.
+ * contract of 2026-12-10 (`variant: 'queen_of_court'`) and the owner's ranking rules of 2026-12-12,
+ * simulated by those rules so every number on the board agrees with every other: winners of court k
+ * move to min(k+1, courts), losers to max(k-1, 1); each court picks a pairing that repeats no
+ * partnership (else the fallback); the ladder ranks by wins, then ladder point difference; the top
+ * four play the three pairings on the top court; places 1–4 by playoff wins, then playoff point
+ * difference. Rows level on both are a tie (the organiser's to order; here: ladder order, then seat
+ * index). Deterministic (seeded), and a plain module: importing it registers no tests.
  *
  * Shared by the tests and by the preview harness (src/preview.tsx, `?variant=queen`).
  */
@@ -106,7 +108,7 @@ function tally(n: number, games: Game[]): Tally[] {
     return t;
 }
 
-/** The ladder order: wins, then the organiser's tie order (here: points diff, then seat index). */
+/** The ladder order: wins, then ladder point difference, then the organiser's tie order (here: seat index). */
 function ladderOrder(n: number, t: Tally[], dq: number | undefined): number[] {
     return Array.from({ length: n }, (_, i) => i).sort((x, y) => {
         if ((x === dq) !== (y === dq)) return x === dq ? 1 : -1;
@@ -114,12 +116,19 @@ function ladderOrder(n: number, t: Tally[], dq: number | undefined): number[] {
     });
 }
 
-/** The first seed whose finished ladder leaves 4th and 5th level on wins (the tie-at-the-cut case). */
+const diffOf = (t: Tally): number => t.pf - t.pa;
+/** Level on both ranking values: wins AND point difference. */
+const level = (a: Tally, b: Tally): boolean => a.wins === b.wins && diffOf(a) === diffOf(b);
+
+/**
+ * The first seed whose finished ladder leaves 4th and 5th level on wins AND point difference, with
+ * 3rd clear of them (the tie-at-the-cut case).
+ */
 function seedWithCutTie(n: number, courts: number, rounds: number, dq: number | undefined): number {
-    for (let seed = 1; seed < 500; seed++) {
+    for (let seed = 1; seed < 5000; seed++) {
         const t = tally(n, simulateLadder(seed, n, courts, rounds));
-        const order = ladderOrder(n, t, dq);
-        if (t[order[3]].wins === t[order[4]].wins && t[order[2]].wins > t[order[3]].wins) return seed;
+        const order = ladderOrder(n, t, dq).filter(i => i !== dq);
+        if (level(t[order[3]], t[order[4]]) && !level(t[order[2]], t[order[3]])) return seed;
     }
     return 1;
 }
@@ -163,28 +172,28 @@ export function queenBoard(options: QueenOptions) {
             playoff.push({ round: rounds + 1 + i, rank: 1, seat, score, status, fallback: false });
         });
     }
-    const playoffPoints = new Map<number, number>();
+    // The playoff starts from zero: points for (kept for older clients), wins and point difference
+    // over the three playoff games only.
+    const playoffTally = new Map<number, Tally>();
     if (playoff.length > 0) {
-        finalists.forEach(f => playoffPoints.set(f, 0));
-        playoff.filter(g => g.status === 'completed' && g.score).forEach(g => {
-            const [sa, sb] = g.score!;
-            [g.seat[0], g.seat[1]].forEach(p => playoffPoints.set(p, (playoffPoints.get(p) ?? 0) + sa));
-            [g.seat[2], g.seat[3]].forEach(p => playoffPoints.set(p, (playoffPoints.get(p) ?? 0) + sb));
-        });
+        tally(n, playoff).forEach((pt, i) => { if (finalists.includes(i)) playoffTally.set(i, pt); });
     }
+    const po = (i: number): Tally => playoffTally.get(i)!;
 
-    // Places: with a playoff, 1–4 by playoff points (ties in ladder order — the organiser's), then
-    // the ladder. A disqualified row last.
+    // Places: with a playoff, 1–4 by playoff wins, then playoff difference (still level: ladder
+    // order — the organiser's), then the ladder. A disqualified row last.
     const order = playoff.length > 0
-        ? [...[...finalists].sort((x, y) => (playoffPoints.get(y)! - playoffPoints.get(x)!) || finalists.indexOf(x) - finalists.indexOf(y)),
+        ? [...[...finalists].sort((x, y) => (po(y).wins - po(x).wins) || (diffOf(po(y)) - diffOf(po(x))) || finalists.indexOf(x) - finalists.indexOf(y)),
             ...ladder.filter(i => !finalists.includes(i))]
         : ladder;
 
-    // Ties the organiser has not ordered: rows level on the ranking value. Before the playoff the
-    // organiser has ordered nothing; once it is drawn, the cut group was ordered (it had to be).
-    const value = (i: number): string => (playoffPoints.has(i) ? `p${playoffPoints.get(i)}` : `w${ladderTally[i].wins}`);
-    const cutWins = ladderTally[finalists[3]].wins;
-    const ordered = (i: number): boolean => playoff.length > 0 && !playoffPoints.has(i) && ladderTally[i].wins === cutWins;
+    // Ties the organiser has not ordered: rows level on wins AND difference (the playoff's for a
+    // finalist, else the ladder's). Before the playoff the organiser has ordered nothing; once it is
+    // drawn, the cut group was ordered (it had to be).
+    const value = (i: number): string => (playoffTally.has(i)
+        ? `p${po(i).wins}:${diffOf(po(i))}`
+        : `w${ladderTally[i].wins}:${diffOf(ladderTally[i])}`);
+    const ordered = (i: number): boolean => playoff.length > 0 && !playoffTally.has(i) && level(ladderTally[i], ladderTally[finalists[3]]);
     const tieGroups: number[][] = [];
     order.forEach((i, pos) => {
         if (i === dq || ordered(i)) return;
@@ -258,7 +267,9 @@ export function queenBoard(options: QueenOptions) {
         is_disqualified: i === dq,
         projected_final_court: null,
         is_tied: tied.has(i),
-        playoff_points: playoffPoints.has(i) ? playoffPoints.get(i)! : null,
+        playoff_points: playoffTally.has(i) ? po(i).pf : null,
+        playoff_wins: playoffTally.has(i) ? po(i).wins : null,
+        playoff_diff: playoffTally.has(i) ? diffOf(po(i)) : null,
         is_finalist: finalists.includes(i),
     }));
 
@@ -296,7 +307,7 @@ export function queenBoard(options: QueenOptions) {
         Object.fromEntries(Object.entries(o).filter(([k]) => !keys.includes(k))) as Partial<T>;
     return {
         ...without(board, ['ladder_rounds', 'movement', 'fallback_games', 'playoff_rounds', 'playoff_ready', 'playoff_editable', 'tie_groups', 'playoff_cut_tied']),
-        standings: standings.map(row => without(row, ['is_tied', 'playoff_points', 'is_finalist'])),
+        standings: standings.map(row => without(row, ['is_tied', 'playoff_points', 'playoff_wins', 'playoff_diff', 'is_finalist'])),
     };
 }
 

@@ -27,21 +27,31 @@ describe('the Queen of the Court board fields (rally-api contract 2026-12-10)', 
         expect(Object.keys(board.movement).sort()).toEqual(['2', '3', '4', '5', '6', '7', '8']);
         expect(board.standings.filter(s => s.is_finalist)).toHaveLength(4);
         expect(board.standings.some(s => s.is_tied)).toBe(true);
-        expect(board.standings.every(s => s.playoff_points == null)).toBe(true);
+        expect(board.standings.every(s => s.playoff_points == null && s.playoff_wins == null && s.playoff_diff == null)).toBe(true);
         expect(board.standings[0].registration_id).toMatch(/^reg-/);
     });
 
-    it('reads playoff points and playoff rounds once the playoff is drawn', () => {
+    it('reads playoff wins, playoff +/-, playoff points and playoff rounds once the playoff is drawn', () => {
         const board = queenBracket(queenBoard({ state: 'playoff' })).americano!;
         expect(board.playoff_rounds).toEqual([9, 10, 11]);
         expect(board.standings.filter(s => s.playoff_points != null)).toHaveLength(4);
+        expect(board.standings.filter(s => s.playoff_wins != null)).toHaveLength(4);
+        expect(board.standings.filter(s => s.playoff_diff != null)).toHaveLength(4);
+    });
+
+    it('a malformed playoff_wins / playoff_diff degrades to null, the row survives', () => {
+        const raw = queenBoard({ state: 'done' });
+        const standings = raw.standings.map((s, i) => (i === 0 ? { ...s, playoff_wins: 'two', playoff_diff: {} } : s));
+        const board = queenBracket({ ...raw, standings }).americano!;
+        expect(board.standings[0]).toMatchObject({ playoff_wins: null, playoff_diff: null });
+        expect(board.standings[0].player).not.toBeNull();
     });
 
     it('an API from before the contract parses to the "not this variant" defaults, without throwing', () => {
         const board = queenBracket(queenBoard({ state: 'playoff', legacy: true })).americano!;
         expect(board).toMatchObject({ movement: {}, playoff_rounds: [], tie_groups: [], playoff_cut_tied: false });
         expect(board.ladder_rounds ?? null).toBeNull();
-        expect(board.standings.every(s => !s.is_tied && !s.is_finalist && s.playoff_points == null)).toBe(true);
+        expect(board.standings.every(s => !s.is_tied && !s.is_finalist && s.playoff_points == null && s.playoff_wins == null)).toBe(true);
     });
 
     it('a malformed field degrades that field only', () => {
@@ -52,6 +62,33 @@ describe('the Queen of the Court board fields (rally-api contract 2026-12-10)', 
         expect(board.ladder_rounds).toBeNull();
         expect(board.rounds.length).toBeGreaterThan(0);
         expect(board.variant).toBe('queen_of_court');
+    });
+});
+
+describe('the fixture ranks by the owner\'s rules (2026-12-12)', () => {
+    const diffKey = (wins: number, diff: number): number => wins * 10_000 + diff;
+    it.each(['mid', 'tie', 'playoff', 'done'] as const)('%s: the ladder by wins, then ladder +/-; places 1–4 by playoff wins, then playoff +/-', state => {
+        const rows = queenBracket(queenBoard({ state })).americano!.standings;
+        const inPlayoff = rows.filter(s => s.playoff_wins != null);
+        const ladder = rows.filter(s => s.playoff_wins == null && !s.is_disqualified);
+        const nonIncreasing = (xs: number[]): boolean => xs.every((x, i) => i === 0 || xs[i - 1] >= x);
+        expect(nonIncreasing(ladder.map(s => diffKey(s.wins, s.points_diff)))).toBe(true);
+        expect(nonIncreasing(inPlayoff.map(s => diffKey(s.playoff_wins!, s.playoff_diff!)))).toBe(true);
+        expect(rows.every(s => s.points_diff === s.points_for - s.points_against)).toBe(true);
+        if (state === 'done') expect(inPlayoff.map(s => [s.playoff_wins, s.playoff_diff])).toEqual([[2, 8], [2, 4], [2, 0], [0, -12]]);
+    });
+
+    it('a tie is level on wins AND +/-: every tie group shares both', () => {
+        const board = queenBracket(queenBoard({ state: 'tie' })).americano!;
+        const byReg = new Map(board.standings.map(s => [s.registration_id, s]));
+        expect(board.tie_groups.length).toBeGreaterThan(0);
+        board.tie_groups.forEach(group => {
+            const keys = new Set(group.map(id => `${byReg.get(id)!.wins}:${byReg.get(id)!.points_diff}`));
+            expect(keys.size).toBe(1);
+        });
+        // The cut: 4th and 5th level on both.
+        const [, , , fourth, fifth] = board.standings;
+        expect([fourth.wins, fourth.points_diff]).toEqual([fifth.wins, fifth.points_diff]);
     });
 });
 
@@ -118,10 +155,10 @@ describe('queen helpers', () => {
 });
 
 describe('sharedPlaces', () => {
-    const row = (position: number, wins: number, tied: boolean, reg: string | null = null) => ({
-        position, registration_id: reg, player: null, games: 8, points_for: 0, points_against: 0, points_diff: 0,
+    const row = (position: number, wins: number, tied: boolean, reg: string | null = null, diff = 0) => ({
+        position, registration_id: reg, player: null, games: 8, points_for: 0, points_against: 0, points_diff: diff,
         wins, ties: 0, losses: 8 - wins, is_disqualified: false, projected_final_court: null,
-        is_tied: tied, playoff_points: null, is_finalist: false,
+        is_tied: tied, playoff_points: null, playoff_wins: null as number | null, playoff_diff: null as number | null, is_finalist: false,
     });
     const board = (standings: ReturnType<typeof row>[], tie_groups: string[][] = []): PublicAmericano =>
         ({ ...live('mid').americano!, standings, tie_groups });
@@ -134,6 +171,17 @@ describe('sharedPlaces', () => {
     it('without registration ids, joins flagged neighbours on the same wins', () => {
         const b = board([row(1, 6, true), row(2, 6, true), row(3, 5, true), row(4, 5, true), row(5, 4, false)]);
         expect([...sharedPlaces(b)]).toEqual([[0, 1], [1, 1], [2, 3], [3, 3]]);
+    });
+
+    it('without registration ids, flagged neighbours level on wins but not on difference are two ties', () => {
+        const b = board([row(1, 6, true, null, 10), row(2, 6, true, null, 10), row(3, 6, true, null, 4), row(4, 6, true, null, 4)]);
+        expect([...sharedPlaces(b)]).toEqual([[0, 1], [1, 1], [2, 3], [3, 3]]);
+    });
+
+    it('in the playoff, joins on playoff wins and playoff difference', () => {
+        const po = (position: number, w: number, d: number) => ({ ...row(position, 6, true), playoff_wins: w, playoff_diff: d });
+        const b = board([po(1, 2, 8), po(2, 1, 4), po(3, 1, 4), po(4, 1, 2)]);
+        expect([...sharedPlaces(b)]).toEqual([[0, 1], [1, 2], [2, 2], [3, 4]]);
     });
 
     it('marks nothing on a row that is not flagged, even level on wins', () => {

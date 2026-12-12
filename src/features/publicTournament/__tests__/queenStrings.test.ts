@@ -9,9 +9,9 @@ import he from '@/i18n/locales/he.json';
  * its TAB_LABELS map, which the literal-key scan cannot see.
  */
 const QUEEN = [
-    'format_name', 'round_of', 'court_n', 'top_court', 'moved_up', 'moved_down', 'stayed', 'col_for',
-    'col_against', 'col_playoff', 'tied', 'cut_line', 'cut_tied', 'playoff_next', 'playoff', 'playoff_game',
-    'playoff_points',
+    'format_name', 'round_of', 'court_n', 'top_court', 'moved_up', 'moved_down', 'stayed',
+    'col_playoff', 'tied', 'cut_line', 'cut_tied', 'playoff_next', 'playoff', 'playoff_game',
+    'playoff_table',
 ].map(k => `public_bracket.queen.${k}`);
 const KEYS = [...QUEEN, 'public_bracket.view_playoff', 'public_bracket.rounds.playoff'];
 
@@ -37,6 +37,13 @@ describe('queen of the court live-page strings', () => {
         slots.forEach(slot => {
             expect(read(en, key)).toContain(slot);
             expect(read(he, key)).toContain(slot);
+        });
+    });
+
+    it('says a tie is level on wins AND point difference, not left to the organiser alone (owner 2026-12-12)', () => {
+        ['tied', 'cut_tied'].forEach(k => {
+            expect(read(en, `public_bracket.queen.${k}`)).toMatch(/wins and point difference/);
+            expect(read(he, `public_bracket.queen.${k}`)).toMatch(/ניצחונות.*הפרש/);
         });
     });
 

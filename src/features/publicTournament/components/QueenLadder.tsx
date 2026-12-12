@@ -3,8 +3,9 @@ import { useTranslation } from 'react-i18next';
 import { cn } from '@/lib/utils';
 import { FitText } from './FitText';
 import { RatingChip } from './RatingChip';
+import { DiffLabel, SignedDiff } from './SignedDiff';
 import { TvCard, TvCardColumns } from './TvCard';
-import { sharedPlaces } from '../queen';
+import { hasPlayoffLine, sharedPlaces } from '../queen';
 import { playerFullName } from '../utils';
 import type { PublicAmericano, PublicAmericanoStanding } from '../types';
 
@@ -21,11 +22,13 @@ type Row = {
 };
 
 /**
- * A Queen of the Court evening's table: wins first, then losses, points for and against, in the
- * order the API sends (contract A1/A2 — places 1–4 by playoff points once there is one, the rest
- * by ladder wins, ties left to the organiser). The playoff seats are highlighted and closed off by
- * the cut line; a row level with a neighbour that the organiser has not ordered reads the shared place (5) on each
- * row of the tie. Playoff points get their own column once a playoff exists.
+ * A Queen of the Court evening's table: wins, losses and the ladder's point difference (+/-), in
+ * the order the API sends (owner's rules 2026-12-12 — places 1–4 by playoff wins then playoff
+ * difference once there is a playoff, the rest by ladder wins then ladder difference; rows still
+ * level on both are ordered by the organiser). No points for / against columns on the public page
+ * (owner: fewer numbers). The playoff seats are highlighted and closed off by the cut line; a row
+ * level with a neighbour that the organiser has not ordered reads the shared place (5) on each row
+ * of the tie. Once a playoff exists the finalists' playoff wins and playoff +/- get their own column.
  */
 export function QueenLadder({ board, isBigScreen }: QueenLadderProps): React.ReactElement {
     const { t } = useTranslation();
@@ -35,12 +38,12 @@ export function QueenLadder({ board, isBigScreen }: QueenLadderProps): React.Rea
     const ranked = standings.some(s => s.games > 0);
     const shared = ranked ? sharedPlaces(board) : new Map<number, number>();
     const rows: Row[] = standings.map((s, index) => ({ s, index, shared: shared.get(index) ?? null }));
-    const showPlayoff = standings.some(s => s.playoff_points != null);
+    const showPlayoff = standings.some(hasPlayoffLine);
     const lastFinalist = ranked ? standings.map(s => s.is_finalist).lastIndexOf(true) : -1;
     const finalists = standings.filter(s => s.is_finalist).length;
     const cutNote = ranked && board.playoff_cut_tied && !showPlayoff ? (
         <p data-testid="queen-cut-tied" className={cn('text-center font-bold text-(--pb-text-muted)', isBigScreen ? 'text-[14px]' : 'text-xs')}>
-            {t('public_bracket.queen.cut_tied', 'Tied for a playoff seat — the organizer will set the order')}
+            {t('public_bracket.queen.cut_tied', 'Level on wins and point difference for a playoff seat — the organizer will set the order')}
         </p>
     ) : null;
 
@@ -77,9 +80,9 @@ export function QueenLadder({ board, isBigScreen }: QueenLadderProps): React.Rea
             {cutNote && <div className="shrink-0">{cutNote}</div>}
             <div className={cn('grid min-h-0', narrow ? 'gap-3' : 'gap-5', GRID_COLS[columns.length] ?? 'grid-cols-4')}>
                 {columns.map(col => {
-                    // Only the column holding the finalists has playoff points; the others give
+                    // Only the column holding the finalists has the playoff column; the others give
                     // that width to the names.
-                    const colPlayoff = showPlayoff && col.rows.some(r => r.s.playoff_points != null);
+                    const colPlayoff = showPlayoff && col.rows.some(r => hasPlayoffLine(r.s));
                     return (
                     <TvCard
                         key={col.from}
@@ -89,14 +92,15 @@ export function QueenLadder({ board, isBigScreen }: QueenLadderProps): React.Rea
                             </p>
                         )}
                     >
-                        <TvCardColumns>
+                        {/* Labels over the cells: the rows sit in px-3 and pad px-3 (wide) or
+                            px-1.5 (narrow), so the narrow labels pad 18px, not 24. */}
+                        <TvCardColumns className={narrow ? 'px-[18px]' : undefined}>
                             <span className={cn(w.place, 'shrink-0')} />
                             <span className="flex-1" />
                             <span className={cn(w.wl, 'shrink-0 text-center')}>{t('public_bracket.col_wins', 'W')}</span>
                             <span className={cn(w.wl, 'shrink-0 text-center')}>{t('public_bracket.col_losses', 'L')}</span>
-                            <span className={cn(w.pts, 'shrink-0 text-center')}>{t('public_bracket.queen.col_for', 'PF')}</span>
-                            <span className={cn(w.pts, 'shrink-0 text-center')}>{t('public_bracket.queen.col_against', 'PA')}</span>
-                            {colPlayoff && <span className={cn(w.playoff, 'shrink-0 text-center')}>{t('public_bracket.queen.col_playoff', 'Playoff')}</span>}
+                            <DiffLabel className={cn(w.diff, 'shrink-0 text-center')} />
+                            {colPlayoff && <span className={cn(w.playoff, 'shrink-0 text-center text-(--pb-highlight)')}>{t('public_bracket.queen.col_playoff', 'Playoff')}</span>}
                         </TvCardColumns>
                         <div data-testid="queen-ladder" className="flex flex-col gap-0.5 px-3 pb-2">
                             {col.rows.map(row => (
@@ -121,7 +125,7 @@ function Place({ row }: { row: Row }): React.ReactElement {
     if (row.s.is_disqualified) return <>—</>;
     if (row.shared == null) return <>{row.s.position}</>;
     return (
-        <span data-testid="tied-place" title={t('public_bracket.queen.tied', 'Tied')}>
+        <span data-testid="tied-place" title={t('public_bracket.queen.tied', 'Level on wins and point difference')}>
             {row.shared}
         </span>
     );
@@ -144,9 +148,13 @@ function DqBadge({ small }: { small?: boolean }): React.ReactElement {
 }
 
 type RowHeight = 'normal' | 'dense' | 'tight';
-type Widths = { place: string; wl: string; pts: string; playoff: string };
-const WIDE: Widths = { place: 'w-8', wl: 'w-9', pts: 'w-12', playoff: 'w-20' };
-const NARROW: Widths = { place: 'w-7', wl: 'w-7', pts: 'w-9', playoff: 'w-12' };
+type Widths = { place: string; wl: string; diff: string; playoff: string; poWins: string; poDiff: string };
+/**
+ * The playoff column holds two numbers — playoff wins and playoff +/- — under one "Playoff" label,
+ * each in a fixed slot with a gap so "−12" and "0" never read as one number.
+ */
+const WIDE: Widths = { place: 'w-8', wl: 'w-9', diff: 'w-12', playoff: 'w-28', poWins: 'w-9', poDiff: 'w-12' };
+const NARROW: Widths = { place: 'w-7', wl: 'w-7', diff: 'w-10', playoff: 'w-20', poWins: 'w-7', poDiff: 'w-10' };
 const GRID_COLS: Record<number, string> = { 1: 'mx-auto w-full max-w-3xl grid-cols-1', 2: 'grid-cols-2', 3: 'grid-cols-3', 4: 'grid-cols-4' };
 
 function TvRow({ row, ranked, showPlayoff, height, w }: { row: Row; ranked: boolean; showPlayoff: boolean; height: RowHeight; w: Widths }): React.ReactElement {
@@ -191,15 +199,13 @@ function TvRow({ row, ranked, showPlayoff, height, w }: { row: Row; ranked: bool
                 {s.wins}
             </span>
             <span className={cn(w.wl, num, 'shrink-0 text-center font-bold tabular-nums text-(--pb-text-muted)')}>{s.losses}</span>
-            <span className={cn(w.pts, num, 'shrink-0 text-center font-bold tabular-nums text-(--pb-text)')}>{s.points_for}</span>
-            <span className={cn(w.pts, num, 'shrink-0 text-center font-bold tabular-nums text-(--pb-text-muted)')}>{s.points_against}</span>
+            {/* The LADDER difference (the API's points_diff; the playoff's is in its own column). */}
+            <span className={cn(w.diff, num, 'shrink-0 text-center font-bold')}>
+                <SignedDiff value={s.points_diff} muted={dq} testId="ladder-diff" />
+            </span>
             {showPlayoff && (
-                <span data-testid="playoff-points" className={cn(
-                    w.playoff, 'shrink-0 text-center font-black tabular-nums',
-                    big,
-                    s.playoff_points != null ? 'text-(--pb-highlight)' : 'text-(--pb-text-faint)',
-                )}>
-                    {s.playoff_points ?? ''}
+                <span data-testid="playoff-line" className={cn(w.playoff, 'flex shrink-0 items-center justify-center gap-1.5')}>
+                    {hasPlayoffLine(s) && <PlayoffLine s={s} winsClass={cn(w.poWins, big, 'font-black')} diffClass={cn(w.poDiff, num, 'font-bold')} />}
                 </span>
             )}
         </div>
@@ -214,9 +220,8 @@ function PhoneColumns({ showPlayoff }: { showPlayoff: boolean }): React.ReactEle
         <span className="flex shrink-0 gap-2">
             <span className="w-5 text-center">{t('public_bracket.col_wins', 'W')}</span>
             <span className="w-5 text-center">{t('public_bracket.col_losses', 'L')}</span>
-            <span className="w-7 text-center">{t('public_bracket.queen.col_for', 'PF')}</span>
-            <span className="w-7 text-center">{t('public_bracket.queen.col_against', 'PA')}</span>
-            {showPlayoff && <span className="w-11 text-center">{t('public_bracket.queen.col_playoff', 'Playoff')}</span>}
+            <DiffLabel className="w-8 text-center" />
+            {showPlayoff && <span className="w-[76px] text-center text-(--pb-highlight)">{t('public_bracket.queen.col_playoff', 'Playoff')}</span>}
         </span>
     );
 }
@@ -253,13 +258,34 @@ function PhoneRow({ row, ranked, showPlayoff, first }: { row: Row; ranked: boole
             <span className="flex shrink-0 items-center gap-2 font-extrabold tabular-nums">
                 <span className={cn('w-5 text-center', finalist ? 'text-(--pb-highlight)' : 'text-(--pb-text)')}>{s.wins}</span>
                 <span className="w-5 text-center text-(--pb-text-muted)">{s.losses}</span>
-                <span className="w-7 text-center text-(--pb-text)">{s.points_for}</span>
-                <span className="w-7 text-center text-(--pb-text-muted)">{s.points_against}</span>
+                <span className="w-8 text-center">
+                    <SignedDiff value={s.points_diff} muted={dq} testId="ladder-diff" />
+                </span>
                 {showPlayoff && (
-                    <span data-testid="playoff-points" className="w-11 text-center text-(--pb-highlight)">{s.playoff_points ?? ''}</span>
+                    <span data-testid="playoff-line" className="flex w-[76px] items-center justify-center gap-2">
+                        {hasPlayoffLine(s) && <PlayoffLine s={s} winsClass="w-5" diffClass="w-10" />}
+                    </span>
                 )}
             </span>
         </div>
+    );
+}
+
+/**
+ * A finalist's playoff wins and playoff +/-, in this row's own direction (so under RTL they sit in
+ * the same order as W … +/- before them). From an API before 2026-12-12, which sends only playoff
+ * points, the wins cell is empty rather than a number that means something else.
+ */
+function PlayoffLine({ s, winsClass, diffClass }: { s: PublicAmericanoStanding; winsClass?: string; diffClass?: string }): React.ReactElement {
+    return (
+        <>
+            <span data-testid="playoff-wins" className={cn('shrink-0 text-center tabular-nums text-(--pb-highlight)', winsClass)}>
+                {s.playoff_wins ?? ''}
+            </span>
+            <span className={cn('shrink-0 text-center', diffClass)}>
+                <SignedDiff value={s.playoff_diff} testId="playoff-diff" />
+            </span>
+        </>
     );
 }
 

@@ -60,7 +60,7 @@ describe('the courts of the round on court', () => {
     it('says the playoff draw is next once the ladder is over, or that the cut is tied', () => {
         renderView(live('tie'), 'games', true);
         expect(screen.getByTestId('queen-round-label')).toHaveTextContent('Round 8 of 8');
-        expect(screen.getByTestId('queen-ladder-note')).toHaveTextContent('Tied for a playoff seat');
+        expect(screen.getByTestId('queen-ladder-note')).toHaveTextContent('Level on wins and point difference for a playoff seat');
     });
 });
 
@@ -103,14 +103,41 @@ describe('the ladder table', () => {
         expect(screen.getByTestId('queen-cut-line')).toHaveTextContent('Top 4 play the playoff');
     });
 
-    it('reads wins, losses, points for and against in that order, wins first', () => {
+    it.each([true, false])('reads wins, losses and the ladder +/- in that order, and no points for / against (big screen: %s)', isBig => {
         const bracket = live('mid');
-        renderView(bracket, 'standings', true);
-        const s = bracket.americano!.standings[0];
-        const cells = [...screen.getAllByTestId('queen-row')[0].querySelectorAll(':scope > span')].map(el => el.textContent);
-        expect(cells.slice(2, 6)).toEqual([String(s.wins), String(s.losses), String(s.points_for), String(s.points_against)]);
-        expect(screen.getAllByText('PF').length).toBeGreaterThan(0);
-        expect(screen.getAllByText('PA').length).toBeGreaterThan(0);
+        renderView(bracket, 'standings', isBig);
+        const standings = bracket.americano!.standings;
+        const s = standings[0];
+        const row = screen.getAllByTestId('queen-row')[0];
+        const cells = isBig
+            ? [...row.querySelectorAll(':scope > span')].map(el => el.textContent)
+            : [...row.querySelectorAll(':scope > span:last-child > span')].map(el => el.textContent);
+        const numbers = isBig ? cells.slice(2) : cells;
+        expect(numbers).toEqual([String(s.wins), String(s.losses), `+${s.points_diff}`]);
+        expect(screen.getAllByText('+/-').length).toBeGreaterThan(0);
+        expect(screen.queryByText('PF')).toBeNull();
+        expect(screen.queryByText('PA')).toBeNull();
+        // Points for / against are nowhere in the row.
+        expect(within(row).queryByText(String(s.points_for))).toBeNull();
+        expect(within(row).queryByText(String(s.points_against))).toBeNull();
+        // One +/- per row, the ladder's points_diff.
+        expect(screen.getAllByTestId('ladder-diff').map(el => el.textContent))
+            .toEqual(standings.map(r => (r.points_diff > 0 ? `+${r.points_diff}` : r.points_diff < 0 ? `\u2212${-r.points_diff}` : '0')));
+    });
+
+    it('prints the +/- signed, in its own left-to-right isolate, under RTL', () => {
+        const raw = queenBoard({ state: 'mid' });
+        const standings = raw.standings.map((s, i) => (i === 15 ? { ...s, points_diff: -5 } : i === 14 ? { ...s, points_diff: 0 } : s));
+        renderView(toLiveBoard(queenBracket({ ...raw, standings })), 'standings', true, 'rtl');
+        const diffs = screen.getAllByTestId('ladder-diff');
+        diffs.forEach(d => expect(d).toHaveAttribute('dir', 'ltr'));
+        expect(diffs[0].textContent).toMatch(/^\+\d+$/);
+        expect(diffs[14]).toHaveTextContent(/^0$/);
+        expect(diffs[15]).toHaveTextContent(/^\u22125$/);
+        // The "+/-" label too: three neutrals under RTL otherwise draw as "-/+".
+        screen.getAllByText('+/-').forEach(l => expect(l).toHaveAttribute('dir', 'ltr'));
+        expect(screen.queryByText('5-')).toBeNull();
+        expect(screen.queryByText('-5')).toBeNull();
     });
 
     it('shows a tied row the place its tie shares, as a plain number with no "="', () => {
@@ -123,14 +150,14 @@ describe('the ladder table', () => {
         marks.forEach(m => expect(m.textContent).toMatch(/^\d+$/));
         // Rows of one tie share one place.
         expect(new Set(marks.map(m => m.textContent)).size).toBeLessThan(marks.length);
-        expect(screen.getByTestId('queen-cut-tied')).toHaveTextContent('Tied for a playoff seat');
+        expect(screen.getByTestId('queen-cut-tied')).toHaveTextContent('Level on wins and point difference for a playoff seat');
     });
 
     it('marks nothing before the first game is in', () => {
         const raw = queenBoard({ state: 'mid' });
         const fresh = {
             ...raw,
-            standings: raw.standings.map(s => ({ ...s, games: 0, wins: 0, losses: 0, points_for: 0, points_against: 0, is_tied: true })),
+            standings: raw.standings.map(s => ({ ...s, games: 0, wins: 0, losses: 0, points_for: 0, points_against: 0, points_diff: 0, is_tied: true })),
         };
         renderView(toLiveBoard(queenBracket(fresh)), 'standings', true);
         expect(screen.queryAllByTestId('tied-place')).toHaveLength(0);
@@ -138,16 +165,20 @@ describe('the ladder table', () => {
         expect(screen.getAllByTestId('queen-row').some(r => r.hasAttribute('data-finalist'))).toBe(false);
     });
 
-    it('shows a playoff column only once a playoff exists', () => {
-        const { unmount } = render(<QueenLayout view="standings" bracket={live('tie')} isBigScreen />);
+    it.each([true, false])('shows a playoff column — playoff wins and playoff +/- — only once a playoff exists (big screen: %s)', isBig => {
+        const { unmount } = render(<QueenLayout view="standings" bracket={live('tie')} isBigScreen={isBig} />);
         expect(screen.queryByText('Playoff')).toBeNull();
-        expect(screen.queryAllByTestId('playoff-points')).toHaveLength(0);
+        expect(screen.queryAllByTestId('playoff-wins')).toHaveLength(0);
         unmount();
-        const bracket = live('playoff');
-        render(<QueenLayout view="standings" bracket={bracket} isBigScreen />);
+        const bracket = live('done');
+        render(<QueenLayout view="standings" bracket={bracket} isBigScreen={isBig} />);
         expect(screen.getByText('Playoff')).toBeInTheDocument();
-        const shown = screen.getAllByTestId('playoff-points').map(el => el.textContent).filter(Boolean);
-        expect(shown).toEqual(bracket.americano!.standings.slice(0, 4).map(s => String(s.playoff_points)));
+        const top = bracket.americano!.standings.slice(0, 4);
+        expect(screen.getAllByTestId('playoff-wins').map(el => el.textContent)).toEqual(top.map(s => String(s.playoff_wins)));
+        expect(screen.getAllByTestId('playoff-diff').map(el => el.textContent))
+            .toEqual(top.map(s => (s.playoff_diff! > 0 ? `+${s.playoff_diff}` : s.playoff_diff! < 0 ? `\u2212${-s.playoff_diff!}` : '0')));
+        // No playoff points anywhere.
+        top.forEach(s => expect(screen.queryByText(String(s.playoff_points))).toBeNull());
     });
 
     it('a disqualified row says so', () => {
@@ -160,18 +191,36 @@ describe('the ladder table', () => {
 });
 
 describe('the playoff', () => {
-    it.each([true, false])('shows the three games and the playoff points, and no winner yet (big screen: %s)', isBig => {
+    it.each([true, false])('shows the three games and the finalists, and no winner yet (big screen: %s)', isBig => {
         const bracket = live('playoff');
         renderView(bracket, 'playoff', isBig);
         expect(screen.getByTestId('queen-round-label')).toHaveTextContent('Playoff');
         ['Game 1 of 3', 'Game 3 of 3'].forEach(l => expect(screen.getByText(l)).toBeInTheDocument());
         expect(screen.getAllByText('Game 2 of 3').length).toBe(2);                  // the game list and the "now" pill
         expect(within(screen.getByTestId('queen-playoff-games')).getAllByText(/^Game \d of 3$/)).toHaveLength(3);
-        const points = within(screen.getByTestId('queen-playoff-points'));
+        const table = within(screen.getByTestId('queen-playoff-table'));
         bracket.americano!.standings.slice(0, 4).forEach(s => {
-            expect(points.getByText(`${s.player!.first_name} ${s.player!.last_name}`)).toBeInTheDocument();
+            expect(table.getByText(`${s.player!.first_name} ${s.player!.last_name}`)).toBeInTheDocument();
         });
         expect(screen.queryByTestId('queen-winner')).toBeNull();
+    });
+
+    it.each([true, false])('lists the finalists in the API order with playoff W and +/-, never playoff points (big screen: %s)', isBig => {
+        const bracket = live('done');
+        renderView(bracket, 'playoff', isBig, 'rtl');
+        const top = bracket.americano!.standings.slice(0, 4);
+        const rows = screen.getAllByTestId('queen-playoff-row');
+        expect(rows.map(r => within(r).getByTestId('playoff-wins').textContent)).toEqual(top.map(s => String(s.playoff_wins)));
+        rows.forEach((r, i) => {
+            const diff = within(r).getByTestId('playoff-diff');
+            expect(diff).toHaveAttribute('dir', 'ltr');
+            const d = top[i].playoff_diff!;
+            expect(diff.textContent).toBe(d > 0 ? `+${d}` : d < 0 ? `\u2212${-d}` : '0');
+            expect(r).toHaveTextContent(`${top[i].player!.first_name} ${top[i].player!.last_name}`);
+            expect(within(r).queryByText(String(top[i].playoff_points))).toBeNull();
+        });
+        expect(screen.getByText('Playoff standings')).toBeInTheDocument();
+        expect(screen.queryByText('Playoff points')).toBeNull();
     });
 
     it('names the winner — place 1 — once every playoff game is in', () => {

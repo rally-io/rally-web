@@ -4,7 +4,9 @@ import { activeRoundIndex, roundStateOf } from './utils';
 import type { PublicAmericano, PublicAmericanoStanding, PublicBracketData, PublicMatch, PublicRound } from './types';
 
 /**
- * Queen of the Court (מלכת המגרש) on the live page — rally-api contract 2026-12-10. A variant of
+ * Queen of the Court (מלכת המגרש) on the live page — rally-api contract 2026-12-10, ranking rules
+ * confirmed by the owner 2026-12-12 (ladder: wins, then ladder point difference; places 1–4: playoff
+ * wins, then playoff point difference; still level on both → the organiser's order). A variant of
  * the Americano type (`structure='americano'`, `americano.variant === 'queen_of_court'`): every
  * player plays every ladder round, winners move up a court and losers down, court `courts` is the
  * TOP court; after `ladder_rounds` rounds the top four play three playoff games.
@@ -82,9 +84,9 @@ export function isPlayoffFinished(bracket: PublicBracketData): boolean {
 }
 
 /**
- * The evening's winner: place 1 of the table, skipping a disqualified row (contract A2 — the
- * API orders places 1–4 by playoff points). Only once the playoff is over or the evening is
- * finished; null before.
+ * The evening's winner: place 1 of the table, skipping a disqualified row (the API orders places
+ * 1–4 by playoff wins, then playoff point difference). Only once the playoff is over or the
+ * evening is finished; null before.
  */
 export function queenWinner(bracket: PublicBracketData): PublicAmericanoStanding | null {
     const board = bracket.americano;
@@ -94,8 +96,28 @@ export function queenWinner(bracket: PublicBracketData): PublicAmericanoStanding
 }
 
 /**
+ * A finalist's playoff line is in: the playoff wins the API sends (2026-12-12), or — from an API
+ * before the ranking rules — its playoff points. False for every other row.
+ */
+export function hasPlayoffLine(row: PublicAmericanoStanding): boolean {
+    return row.playoff_wins != null || row.playoff_points != null;
+}
+
+/** U+2212, the typographic minus: the same width as "+", so a column of signed numbers lines up. */
+const MINUS = '\u2212';
+
+/**
+ * A point difference as the table prints it: "+12", "−5", "0". Render it inside a `dir="ltr"`
+ * isolate — under RTL a leading sign is a neutral and lands on the far side of the digits
+ * (wiki gotchas/web-rtl-score-string-mirroring).
+ */
+export function signedDiff(n: number): string {
+    return n > 0 ? `+${n}` : n < 0 ? `${MINUS}${Math.abs(n)}` : '0';
+}
+
+/**
  * Row index → the place a tied row shares with the rest of its tie (5 on each of three rows
- * level on wins). The API numbers tied rows apart in display order and flags them `is_tied`; the
+ * level on wins and point difference). The API numbers tied rows apart in display order and flags them `is_tied`; the
  * groups come from `tie_groups` (registration ids). A flagged row the groups do not cover (an API
  * without registration ids) joins the flagged rows next to it on the same ranking value.
  */
@@ -110,8 +132,12 @@ export function sharedPlaces(board: PublicAmericano): Map<number, number> {
         if (!row.is_tied || g == null) return;
         firstPlaceOfGroup.set(g, Math.min(firstPlaceOfGroup.get(g) ?? Infinity, row.position));
     });
+    // The ranking values a tie is level on (owner 2026-12-12): wins, then point difference — the
+    // playoff's for a finalist once there is a playoff, else the ladder's.
     const rankingValue = (row: PublicAmericanoStanding): string =>
-        row.playoff_points != null ? `p${row.playoff_points}` : `w${row.wins}`;
+        row.playoff_wins != null ? `p${row.playoff_wins}:${row.playoff_diff ?? 0}`
+            : row.playoff_points != null ? `pp${row.playoff_points}`
+                : `w${row.wins}:${row.points_diff}`;
     let runStart = -1;
     rows.forEach((row, i) => {
         if (!row.is_tied) { runStart = -1; return; }

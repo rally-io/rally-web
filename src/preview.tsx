@@ -49,7 +49,7 @@
  *     /preview.html?variant=queen&state=mid|tie|playoff|done&view=games|standings|playoff
  *                  &courts=N&dq=1&phone=1&lang=he|en&theme=…
  *
- * `state`: mid = round 5 of 8 on court; tie = the ladder over with 4th and 5th level and unordered;
+ * `state`: mid = round 5 of 8 on court; tie = the ladder over with 4th and 5th level on wins and point difference, unordered;
  * playoff = game 2 of 3 live; done = the playoff in and the winner up. `view` defaults to the
  * screen the live page lands on. `dq=1` disqualifies a player (the tallest table row).
  */

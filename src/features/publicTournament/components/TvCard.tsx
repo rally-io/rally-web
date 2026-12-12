@@ -64,9 +64,13 @@ export function TvCard({ state, accentClass, header, children }: TvCardProps): R
  * A table card's column labels. The gap must match the rows' own gap (`gap-1.5`) or the labels
  * drift off the numbers under them.
  */
-export function TvCardColumns({ children }: { children: React.ReactNode }): React.ReactElement {
+export function TvCardColumns({ children, className }: {
+    children: React.ReactNode;
+    /** Overrides, e.g. the inline padding when the rows below use a narrower one. */
+    className?: string;
+}): React.ReactElement {
     return (
-        <div className="flex shrink-0 items-center gap-1.5 px-6 pt-1 text-[10px] font-black uppercase tracking-wider text-(--pb-text-faint)">
+        <div className={cn('flex shrink-0 items-center gap-1.5 px-6 pt-1 text-[10px] font-black uppercase tracking-wider text-(--pb-text-faint)', className)}>
             {children}
         </div>
     );
